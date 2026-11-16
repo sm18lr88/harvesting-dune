@@ -10,7 +10,7 @@ harvesting-dune is not a hack or a cheat. It does not modify the game, read its 
 
 - Windows 10 or 11.
 - The Dune companion from [gaming.tools](https://gaming.tools).
-- An internet connection during the install, which downloads uv and Python by itself.
+- An internet connection during the install. The installer downloads uv and Python itself.
 - A guild key from your guild admin. The tool doesn't draw anything without one.
 
 ## Install
@@ -20,7 +20,7 @@ harvesting-dune is not a hack or a cheat. It does not modify the game, read its 
 3. Paste your guild key when you're asked for it and press Enter.
 4. Close the companion (tray icon > Exit) and open it again.
 
-From then on, the tool starts and stops with the companion, and it updates itself after you close the game. The setup program, installing from a cloned folder, how updates work and how to uninstall are all covered in [Installing](https://github.com/sm18lr88/harvesting-dune/blob/master/docs/INSTALL.md).
+From then on, the tool starts and stops with the companion, and it updates itself after you close the game. [Installing](https://github.com/sm18lr88/harvesting-dune/blob/master/docs/INSTALL.md) covers the setup program, installing from a cloned folder, how updates work and how to uninstall.
 
 ## Using it
 
