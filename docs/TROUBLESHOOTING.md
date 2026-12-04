@@ -2,7 +2,7 @@
 
 If harvesting-dune runs into a problem, the companion keeps working as normal, and the tool tells you what went wrong:
 
-- On the **settings page**, a red box at the top lists recent problems. Press **Copy report** and send the text to the developer.
+- On the **settings page**, a red line at the top of whichever view you're on names the latest problem. Press **Copy report** and send the text to the developer. **Diagnostics**, in the menu on the left, lists the recent problems.
 - In the **companion's map window**, a small notice at the bottom right points you to the settings page. **Hide** closes it until the page reloads.
 - If the detector fails three times in a row and can't restart, **Windows shows a message** that explains how to send a report.
 

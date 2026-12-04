@@ -1,5 +1,4 @@
-# Installer: checks of the release zip and the scripts that a guildmate runs.
-"""cmd.exe and Windows PowerShell 5.1 misread non-ASCII text, and cmd.exe misreads LF-only batch
+"""Checks of the release zip and the scripts a guildmate runs. cmd.exe and Windows PowerShell 5.1 misread non-ASCII text, and cmd.exe misreads LF-only batch
 files; the zip must hold exactly the scripts that install.ps1 dot-sources."""
 
 import _winapi
@@ -69,12 +68,6 @@ def test_cmd_files_are_ascii():
         (ROOT / name).read_bytes().decode("ascii")
 
 
-def _release_job(name: str) -> str:
-    text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf8")
-    jobs = re.split(r"\n  (?=[a-z][\w-]*:\s*\n)", text.split("\njobs:", 1)[1])
-    return next(j for j in jobs if j.startswith(f"{name}:"))
-
-
 def test_inno_installer_copies_only_the_user_scripts():
     iss = (ROOT / "installer" / "harvesting-dune.iss").read_text(encoding="utf8")
     assert sorted(re.findall(r'Source: "\.\.\\scripts\\([^"]+)"', iss)) == sorted(_user_scripts())
@@ -84,13 +77,6 @@ def test_a_silent_inno_install_never_waits_for_a_key_and_fails_visibly():
     code = (ROOT / "installer" / "harvesting-dune.iss").read_text(encoding="utf8").split("[Code]", 1)[1]
     assert re.search(r"if WizardSilent then\s+Result := Result \+ ' -NonInteractive'", code)
     assert re.search(r"function GetCustomSetupExitCode\(\): Integer;\s*begin\s*Result := SetupExitCode;", code)
-
-
-def test_release_install_tests_check_the_key_with_a_local_guild_server():
-    zip_job = _release_job("zip")
-    assert zip_job.index("uv sync") < zip_job.index("test-zip.ps1") and "-LocalGuildPython" in zip_job
-    installer_job = _release_job("installer")
-    assert "HARVESTING_DUNE_KEY" in installer_job and "/SYNCSERVER=" in installer_job
 
 
 @pytest.mark.skipif(POWERSHELL is None, reason="needs Windows PowerShell")

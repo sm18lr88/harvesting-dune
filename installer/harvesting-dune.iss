@@ -22,6 +22,10 @@ DefaultDirName={localappdata}\Programs\harvesting-dune
 DisableProgramGroupPage=yes
 DisableReadyPage=no
 PrivilegesRequired=lowest
+; 64-bit mode: {sys} is then the 64-bit System32, so install.ps1 runs in 64-bit PowerShell and finds the
+; companion in C:\Program Files (a 32-bit PowerShell sees C:\Program Files (x86) there)
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
 OutputBaseFilename=harvesting-dune-setup-{#AppVersion}
 Compression=lzma2
@@ -87,13 +91,18 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Code: Integer;
+  Code, Show: Integer;
 begin
   if CurStep <> ssPostInstall then
     exit;
   WizardForm.StatusLabel.Caption := 'Installing the detector environment. The first time, this downloads Python...';
+  // a silent install (such as the build's installer test) shows no window; install.log has the output
+  if WizardSilent then
+    Show := SW_HIDE
+  else
+    Show := SW_SHOW;
   if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), SetupArgs(), ExpandConstant('{app}'),
-              SW_SHOW, ewWaitUntilTerminated, Code) or (Code <> 0) then
+              Show, ewWaitUntilTerminated, Code) or (Code <> 0) then
   begin
     SetupExitCode := Code;
     if SetupExitCode = 0 then

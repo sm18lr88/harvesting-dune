@@ -1,5 +1,4 @@
-# Corrections: scan-database rows and which of them are confirmed stale (hidden on the map).
-"""Scan-database rows and confirmation of stale ones.
+"""Scan-database rows and confirmation of stale ones (hidden on the map).
 
 gaming.tools scan rows are keyed `type:trunc(x):trunc(y)` (same as the companion map)
 and never expire client-side. A row is confirmed stale only on positive evidence:

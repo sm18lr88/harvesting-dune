@@ -155,7 +155,7 @@ if ($state) {
     else { Check 'Detector' 'WARN' 'running but no data from the companion yet' 'Start the game. In the companion, open the Dune map or the minimap.' }
     Check 'Detector status' 'INFO' $state.status
     if ($state.minimap -and $state.minimap.lines -and -not $state.minimap.linesActive) {
-        Check 'Lines' 'WARN' "the minimap shows $($state.minimap.visibleCount) resources" 'On the settings page, tick exactly one resource.'
+        Check 'Lines' 'WARN' "the minimap shows $($state.minimap.visibleCount) resources" 'On the settings page, click your target again under Pick a target.'
     }
 } elseif ($det) {
     $owner = Get-PortOwner $HttpPort

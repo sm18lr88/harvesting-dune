@@ -1,5 +1,4 @@
-# Feed: DevTools transport to the companion's pages; installs bridge.js and relays messages.
-"""Two-way bridge to the gaming.tools companion's WebView2 pages over DevTools.
+"""Two-way bridge to the gaming.tools companion's WebView2 pages over DevTools; it installs bridge.js and relays messages.
 
 Inbound: the companion's native side (which reads the game through its own driver)
 pushes `{type, topic, payload}` messages into its pages via `chrome.webview`. bridge.js

@@ -1,4 +1,3 @@
-# Mined nodes: the nodes you mined on the current map, until they respawn, and their file.
 """Nodes you mined or gathered, per map and layout (data\\mined-<map>-<seed>.json).
 
 The only writer of those files. The detector decides what counts as mined; this module keeps
@@ -18,7 +17,7 @@ log = logging.getLogger(__name__)
 
 SAME_NODE_CM = 500.0
 AREA_NEAR_CM = 40000.0  # "this area" when counting what you mined there
-RESPAWN_SEEN_MIN_S = 60  # reappearing sooner is the list flickering, not a respawn
+RESPAWN_SEEN_MIN_S = 60  # reappearing sooner is the list flickering: the node is there, but no respawn to learn
 EXPIRED_KEEP_S = 7200.0  # the upper clamp of Learning.respawn_for: later is no respawn of this node
 
 
@@ -78,10 +77,10 @@ class MinedNodes:
                    if m["marker"] in markers and math.hypot(m["x"] - x, m["y"] - y) <= radius_cm)
 
     def seen_again(self, live: list, now: float) -> list[tuple[str, float]]:
-        """Forget mined nodes the game shows again; returns (marker, seconds it took) for each."""
+        """Forget mined nodes the game shows again, however soon: a node it lists is there to take. Returns
+        (marker, seconds it took) for each real respawn."""
         def returned(pool: dict[str, dict]) -> dict[str, dict]:
-            return {k: m for k, m in pool.items()
-                    if now - m["t"] > RESPAWN_SEEN_MIN_S and any(_same_node(a, k, m) for a in live)}
+            return {k: m for k, m in pool.items() if any(_same_node(a, k, m) for a in live)}
 
         back, late = returned(self.items), returned(self.expired)
         for k in back:
@@ -91,7 +90,8 @@ class MinedNodes:
         if back:
             self._save()
         # a record from an earlier run may be back long ago: past the bound, no time to learn
-        return [(m["marker"], now - m["t"]) for m in (*back.values(), *late.values()) if now - m["t"] <= EXPIRED_KEEP_S]
+        return [(m["marker"], now - m["t"]) for m in (*back.values(), *late.values())
+                if RESPAWN_SEEN_MIN_S < now - m["t"] <= EXPIRED_KEEP_S]
 
     def expire(self, now: float, respawn_for: Callable[[str], float]) -> int:
         """Forget nodes whose respawn time has passed: they are candidates again."""

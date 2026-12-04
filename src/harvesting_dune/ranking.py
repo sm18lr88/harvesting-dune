@@ -1,5 +1,4 @@
-# Ranking: candidate nodes, the ranking job (routing off the event loop), the hotspot and zones.
-"""Recommendation for the detector (a mixin of app.Detector; it shares the detector's state).
+"""Recommendation for the detector: candidate nodes, the ranking job, the hotspot and zones (a mixin of app.Detector; it shares the detector's state).
 
 Candidates are copied from live state on the event loop, routed in a worker thread
 (areas.recommend), then applied on the event loop again.

@@ -1,4 +1,3 @@
-# Vehicle: works out which vehicle you are in from the session and your motion.
 """Automatic vehicle detection.
 
 Signals, strongest first:

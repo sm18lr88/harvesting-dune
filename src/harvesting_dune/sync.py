@@ -1,6 +1,6 @@
-# Sync: the guild server link (one HTTPS request, gzip both ways); the detector itself never touches the network.
-"""syncloop.py decides when to talk; this module only does the talking. Both are imported by the
-runner only when the "guild sync" loop starts, so replay and the tests that never set a key do not
+"""The guild server link: one HTTPS request per call, gzip both ways; the rest of the detector never
+touches the network. syncloop.py decides when to talk; this module only does the talking. Both are
+imported by the runner only when the "guild sync" loop starts, so replay and the tests that never set a key do not
 load them.
 
 The server is a fixed IP behind a private CA (`sync-ca.pem` next to this file), checked with the

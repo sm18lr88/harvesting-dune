@@ -1,5 +1,4 @@
-# Terrain: vehicle-aware passability learned from tracks and heights, and route search.
-"""Vehicle-aware traversability learned from observed evidence.
+"""Vehicle-aware traversability learned from observed evidence, and route search over it.
 
 Evidence sources, strongest first:
   * manual blocks (user marks a cell impassable for a vehicle)

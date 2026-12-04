@@ -1,5 +1,4 @@
-# Item sources: where to loot materials (Diamondine Dust...); writes data\item-sources.json.
-"""Looted materials as search targets.
+"""Looted materials as search targets (where to loot them, e.g. Diamondine Dust); writes data\\item-sources.json.
 
 Items such as Diamondine Dust are not map nodes: they drop from containers and corpses. gaming.tools'
 item data lists every drop location per map with chance and quantity. `loot_crawl.js` collects them
@@ -17,7 +16,7 @@ import math
 import time
 from pathlib import Path
 
-from .catalog import CHANCE_GROUP, ITEM_GROUPS, MAP_ITEM_IDS, Resource
+from .catalog import CHANCE_GROUP, ITEM_GROUPS, MAP_ITEM_IDS, NODE_ITEMS, Resource
 from .fsutil import read_json, try_write_json
 
 log = logging.getLogger(__name__)
@@ -72,7 +71,34 @@ def _kept_item(meta: object, allowed: set[str]) -> dict | None:
     if not isinstance(meta, dict) or meta.get("group") not in allowed or not isinstance(meta.get("name"), str):
         return None
     sold = meta.get("sold")
-    return {**meta, "sold": [r for r in sold if _vendor_row(r)] if isinstance(sold, list) else []}
+    return {**meta, "sold": [r for r in sold if _vendor_row(r)] if isinstance(sold, list) else [],
+            "made": _pairs(meta.get("made")), "recycled": _pairs(meta.get("recycled"))}
+
+
+def _rewards(entry: dict) -> list[str]:
+    return [r for r in entry.get("reward") or [] if isinstance(r, str)][:4]
+
+
+def _material(m: dict, group: str) -> dict:
+    """A crawled material or piece of gear as the cache keeps it."""
+    return {"name": m.get("name") or m["id"], "icon": m.get("icon"), "rarity": m.get("rarity"), "tier": m.get("tier"),
+            "group": group, "sold": m.get("sold") or [], "made": m.get("made") or [], "recycled": m.get("recycled") or [],
+            "reward": _rewards(m)}
+
+
+def _unique(u: dict) -> dict:
+    """A crawled unique item or schematic as the cache keeps it: a chance find when something drops it."""
+    return {"name": u.get("name") or u["id"], "icon": u.get("icon"), "rarity": u.get("rarity"), "tier": u.get("tier"),
+            "group": CHANCE_GROUP, "chance": bool(u.get("drops")), "schematic": bool(u.get("schematic")),
+            "via": u.get("via") if u.get("via") in ("item", "schematic") else "item", "reward": _rewards(u),
+            "sold": u.get("sold") or [], "made": u.get("made") or []}
+
+
+def _pairs(rows: object) -> list[list[str]]:
+    """[[item id, name]] of what an item is made or recycled from; anything else in a cache is dropped."""
+    if not isinstance(rows, list):
+        return []
+    return [r for r in rows if isinstance(r, list) and len(r) == 2 and all(isinstance(v, str) and v for v in r)][:8]
 
 
 def _vendor_row(row: object) -> bool:
@@ -134,6 +160,7 @@ class ItemSources:
         self._layout: dict[tuple, str] = {}  # (world, seed) -> matched layout map id
         self._cells: dict[str, set[tuple[int, int]]] = {}  # layout map id -> its source cells
         self.built: float | None = None
+        self._placed: set[str] = set()  # items that drop at a place on some map
         self.map_names: dict[str, str] = {}  # map id -> gaming.tools' name for it
         self.region_names = dict(REGION_NAMES)  # map id prefix -> our name for it
         self.load()
@@ -156,16 +183,12 @@ class ItemSources:
             group = group_of(m.get("categories") or [])
             if group is None:
                 continue
-            items[m["id"]] = {"name": m.get("name") or m["id"], "icon": m.get("icon"), "rarity": m.get("rarity"),
-                              "tier": m.get("tier"), "group": group, "sold": m.get("sold") or []}
+            items[m["id"]] = _material(m, group)
             _add_rows(by_map, m["id"], m.get("drops"))
         for u in crawl.get("uniques") or []:
             if not isinstance(u, dict) or not isinstance(u.get("id"), str) or u["id"] in items:
                 continue
-            items[u["id"]] = {"name": u.get("name") or u["id"], "icon": u.get("icon"), "rarity": u.get("rarity"),
-                              "tier": u.get("tier"), "group": CHANCE_GROUP, "chance": bool(u.get("drops")),
-                              "schematic": bool(u.get("schematic")), "via": u.get("via") if u.get("via") in ("item", "schematic") else "item",
-                              "reward": [r for r in u.get("reward") or [] if isinstance(r, str)][:4], "sold": u.get("sold") or []}
+            items[u["id"]] = _unique(u)
             _add_rows(by_map, u["id"], u.get("drops"))
         names = crawl.get("mapNames")
         self._set(crawl.get("built", time.time() * 1000) / 1000, items, by_map, names)
@@ -184,6 +207,7 @@ class ItemSources:
         self.built, self.items, self._layout, self._cells = built, items, {}, {}
         # an old cache may hold rows written before they were checked
         self.by_map = {mp: {i: [tuple(r) for r in rows if _usable(r)] for i, rows in per.items()} for mp, per in by_map.items()}
+        self._placed = {i for per in self.by_map.values() for i, rows in per.items() if rows}
 
     # -- resources -----------------------------------------------------------------------------
     def is_item(self, key: str | None) -> bool:
@@ -289,6 +313,9 @@ class ItemSources:
             if region not in best or top[4] > best[region]["bestChance"]:
                 best[region] = {"region": region, "source": top[3], "bestChance": round(top[4], 4), "places": _place_count(rows)}
         return sorted(best.values(), key=lambda b: -b["bestChance"])[:limit]
+    def has_sources(self, map_id: str | None) -> bool:
+        """Whether anything drops loot on this map (a social hub has no containers)."""
+        return bool(map_id and self.by_map.get(map_id))
 
     # -- settings page -------------------------------------------------------------------------
     def picker(self, map_id: str | None, world_id: str | None = None) -> list[dict]:
@@ -298,8 +325,10 @@ class ItemSources:
         for iid, meta in self.items.items():
             fixed = _place_count(here.get(iid, []))
             ships = bool(self.ship_rows(PREFIX + iid, map_id, world_id))
-            # [key, name, fixed places on this map, also drops from downed ships, found only by chance]
-            groups.setdefault(meta["group"], []).append([PREFIX + iid, meta["name"], fixed, ships, bool(meta.get("chance"))])
+            # [key, name, fixed places on this map, also drops from downed ships, found only by chance,
+            #  how you get it when nothing drops it anywhere: "made" | "recycled" | "sold" | "none" (else "")]
+            groups.setdefault(meta["group"], []).append([PREFIX + iid, meta["name"], fixed, ships, bool(meta.get("chance")),
+                                                         self._how(iid, meta)])
         return [{"group": g, "items": sorted(v, key=lambda r: (r[2] == 0 and not r[3], r[1]))} for g, v in groups.items()]
 
     def info(self, key: str, map_id: str | None, pose=None, ships=(), wrecks=(), world_id: str | None = None) -> dict | None:
@@ -332,5 +361,29 @@ class ItemSources:
                 "reward": meta.get("reward") or [],
                 "elsewhere": self.elsewhere(key, world_id),
                 "sources": sorted(kinds.values(), key=lambda k: (-k["expected"], -k["count"])),
-                "vendors": [{"name": n, "price": p, "stock": s} for n, p, s in meta.get("sold") or [] if n]}
+                "vendors": [{"name": n, "price": p, "stock": s} for n, p, s in meta.get("sold") or [] if n],
+                "how": self._how(iid, meta), "madeFrom": self._links(meta.get("made")),
+                "recycledFrom": self._links(meta.get("recycled"))}
+
+    def _how(self, iid: str, meta: dict) -> str:
+        """How you get an item nothing drops on any map; "" when something does, or a contract gives it."""
+        if iid in self._placed or meta.get("reward"):
+            return ""
+        return "made" if meta.get("made") else "recycled" if meta.get("recycled") else "sold" if meta.get("sold") else "none"
+
+    def _links(self, pairs: object) -> list[dict]:
+        """Ingredients with the search that finds each: a map resource (Glacial Ice), a listed item, or none."""
+        return [{"key": NODE_ITEMS.get(i) or (PREFIX + i if i in self.items else None), "name": n} for i, n in _pairs(pairs)]
+
+    def how_text(self, key: str) -> str | None:
+        """The badge's word on an item nothing drops: "made from Glacial Ice"; None when something drops it."""
+        iid = item_id(key)
+        meta = self.items.get(iid) if iid else None
+        if iid is None or meta is None:
+            return None
+        how = self._how(iid, meta)
+        if how in ("made", "recycled"):
+            names = list(dict.fromkeys(n for _, n in meta[how]))
+            return f"{how} from {', '.join(names[:3])}" + (" ..." if len(names) > 3 else "")
+        return {"sold": "sold by vendors only", "none": "no known source"}.get(how)
 

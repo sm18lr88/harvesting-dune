@@ -1,7 +1,7 @@
-# Peers: guild sync state (what we publish, what the guild shared) and its settings-page view.
-"""A mixin of app.Detector. The key, the switches and the per-member show/hide choice are
-settings (settings.py persists them); what the guild shared stays in `PeerStore`, in memory only,
-so peer data never reaches the ranking, the observation store or a file under data\\.
+"""A mixin of app.Detector: guild sync state (what we publish and what the guild shared) and its
+settings-page view. The key, the switches and the per-member show/hide choice are settings
+(settings.py persists them); what the guild shared stays in `PeerStore`, in memory only, so peer
+data never reaches the ranking, the observation store or a file under data\\.
 
 The key is a secret: no log line, page state or exception may carry it; the snapshot only says
 whether one is set.

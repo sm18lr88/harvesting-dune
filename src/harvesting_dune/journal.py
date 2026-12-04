@@ -1,5 +1,4 @@
-# Journal: writes the companion's bus traffic to data\journals for calibration and replay.
-"""Journal of bus messages (JSON lines), for calibration and offline replay.
+"""Journal of bus messages (JSON lines) in data/journals, for calibration and offline replay.
 
 Only changes are written. The big actor list is written at most every 20 s and never in lean
 mode; raw stats are cut down to their group names and vehicle-related entries; the tracked session

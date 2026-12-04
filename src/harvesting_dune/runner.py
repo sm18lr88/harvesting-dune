@@ -1,5 +1,4 @@
-# Runner: the live loops that connect the detector, the companion pages and the settings page.
-"""Live wiring: companion pages <-> detector, scan refresh, hotkeys, debug viewer."""
+"""Live loops that connect the detector, the companion pages and the settings page: companion pages <-> detector, scan refresh, hotkeys, debug viewer."""
 
 from __future__ import annotations
 
@@ -8,6 +7,7 @@ import json
 import logging
 import re
 import time
+import webbrowser
 from urllib.parse import urlsplit
 
 from . import hotkeys, logsetup
@@ -29,10 +29,12 @@ def _js_call(fn: str, *args: object) -> str:
 
 
 class Runner:
-    def __init__(self, det: Detector, hub: CompanionHub, exit_when_gone_s: float = 0.0) -> None:
+    def __init__(self, det: Detector, hub: CompanionHub, exit_when_gone_s: float = 0.0,
+                 settings_url: str = "http://127.0.0.1:8765/") -> None:
         self.det = det
         self.hub = hub
         self.exit_when_gone_s = exit_when_gone_s  # 0: keep waiting for the companion forever
+        self.settings_url = settings_url  # the picker's Settings button opens it
         self._pushed_rev = -1
         self._pushed_texts: tuple | None = None  # badge and picker as last pushed: they also change with time
         self._sent: dict[str, dict[str, str]] = {}  # page id -> slot -> the expression that page last got
@@ -47,6 +49,10 @@ class Runner:
         self.sync = None  # sync.SyncClient, built by sync_loop on first use
         hub.on_attach.append(self._push_page)
 
+    @property
+    def settings_view(self) -> str:
+        return self.settings_url + "#settings"  # the picker's Settings button lands on that view, not the dashboard
+
     def _expressions(self) -> dict[str, str]:
         if not self.det.gate_open():  # gate.py: nothing of ours on the companion pages
             return {"set": _js_call("set", self.det.page_state()), "picker": _js_call("hidePicker"),
@@ -54,7 +60,8 @@ class Runner:
         p = self.det.picker()
         return {
             "set": _js_call("set", self.det.page_state()),
-            "picker": _js_call("renderPicker", p["resources"], p["vehicles"], p["selected"], p["vehicle"], p["status"], p["minimap"]),
+            "picker": _js_call("renderPicker", p["resources"], p["vehicles"], p["selected"], p["vehicle"], p["status"], p["minimap"],
+                               self.settings_view),
             "badge": _js_call("renderBadge", self.det.badge()),
         }
 
@@ -161,7 +168,10 @@ class Runner:
                 continue
             try:
                 kind = m.get("type")
-                if kind == "ui":
+                if kind == "ui" and m.get("action") == "open_settings":
+                    # a thread: starting the browser must not hold up the feed
+                    asyncio.get_running_loop().run_in_executor(None, webbrowser.open, self.settings_view)
+                elif kind == "ui":
                     self.det.ui(str(m.get("action", "")), m.get("value"))
                 elif kind == "scanWorld":
                     self.det.on_scan_world(m.get("world"))
@@ -295,26 +305,47 @@ class Runner:
             self.det.load_scan(rows, status, time.time())
 
     async def refresh_loot_index(self) -> None:
-        """Build (or refresh weekly) the rare-cage loot index through a companion page."""
+        """Build the rare-cage loot index through a companion page; rebuild it weekly, and as soon as
+        gaming.tools' item list changes (a patch or an expansion adds items)."""
         from .loot import CRAWL_SCRIPT
 
         while True:
             await asyncio.sleep(5)
+            loot, page = self.det.loot, self.hub.primary
             # items.built, not items.items: a crawl that found no material is still a finished crawl;
             # it stays None only while item-sources.json is missing or from another version
-            if (not self.det.loot.stale and self.det.items.built is not None) or self.hub.primary is None:
+            fresh = not loot.stale and self.det.items.built is not None
+            if page is None or (fresh and not loot.check_due(time.monotonic())):
                 await asyncio.sleep(55)
                 continue
             try:
+                if fresh and not await self._item_list_changed(page):
+                    continue
                 log.info("building rare-cage loot index from gaming.tools item data (about 30 s)")
-                raw = await self.hub.primary.evaluate(CRAWL_SCRIPT, await_promise=True, timeout=240)
-                n = self.det.loot.ingest_crawl(raw)
+                raw = await page.evaluate(CRAWL_SCRIPT, await_promise=True, timeout=240)
+                n = loot.ingest_crawl(raw)
                 m = self.det.items.ingest(json.loads(raw))
+                loot.checked_at = time.monotonic()
                 log.info("loot index ready: %s rare/ultra-rare cage locations, %s lootable materials", n, m)
                 self.det.publish_viewer()
             except Exception as exc:  # noqa: BLE001 - one failure must not stop the detector
-                log.warning("loot index build failed (%r); retrying in 10 min", exc)
+                log.warning("loot index update failed (%r); retrying in 10 min", exc)
                 await asyncio.sleep(600)
+
+    async def _item_list_changed(self, page) -> bool:
+        """Whether gaming.tools' item list differs from the one the loot index was crawled from."""
+        from .loot import CHECK_SCRIPT
+
+        loot = self.det.loot
+        found = json.loads(await page.evaluate(CHECK_SCRIPT, await_promise=True, timeout=60)).get("fingerprint")
+        if not isinstance(found, str):
+            raise ValueError("no item list fingerprint")
+        if found == loot.fingerprint:
+            loot.checked_at = time.monotonic()
+            return False
+        # not marked checked: a crawl that fails now is retried with the next check, not a day later
+        log.info("gaming.tools item list changed (%s -> %s)", loot.fingerprint, found)
+        return True
 
     def on_hotkey(self, action: str) -> None:  # runs as a loop callback: never raise
         try:

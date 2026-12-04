@@ -1,10 +1,10 @@
-# Gate: the detector works only with a guild key the server accepted within the last 72 hours.
-"""A mixin of app.Detector, with no I/O. The live run sets `gate_required`; replay and the tests that
+"""The detector works only with a guild key the server accepted within the last 72 hours. A mixin
+of app.Detector, with no I/O. The live run sets `gate_required`; replay and the tests that
 build a bare Detector leave it off.
 
 The key is checked by the server, never here: a successful sync or dataset list call is a check
 (`key_checked`), a 401 is a refusal (`key_refused`, the map clears at once). Between checks the
-detector keeps working for GRACE_S with the data it already has, so a server outage does not stop
+detector keeps working for GRACE_S (72 hours) with the data it already has, so a server outage does not stop
 everyone. Without a key, with a refused key, or after the grace time it draws nothing, ranks nothing
 and fetches no dataset. The companion keeps working either way.
 """

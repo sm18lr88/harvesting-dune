@@ -1,4 +1,3 @@
-# Data loop: when the detector asks the guild server for its datasets (on start, then once a day).
 """Runner starts `DataLoop.run` as the "datasets" loop (docs/SYNC-PROTOCOL.md "Datasets").
 
 The list (`GET /v1/data`) is also the key check behind the gate (gate.py): it runs on start and then

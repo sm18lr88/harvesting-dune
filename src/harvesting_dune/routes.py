@@ -1,4 +1,3 @@
-# Routes: farm routes from the server's routes dataset (checked on load), the run you are on, and its done-times file.
 """Farm route mode: a route is ordered sites, a site is ordered stops (chests, corpses, consoles).
 
 The routes are research, so they do not ship with the package: the guild server holds them as the

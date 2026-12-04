@@ -1,5 +1,5 @@
-# Log setup: log files that keep every warning and error, across restarts, from every source.
-"""Logging for a live run.
+"""Logging for a live run: rotating log files, kept across restarts, that keep every warning and
+error from every source.
 
     data\\logs\\detector.log   everything from INFO up (2 MB each, the current file plus 5 old ones)
     data\\logs\\errors.log     only warnings and errors (1 MB each, the current file plus 5 old ones)

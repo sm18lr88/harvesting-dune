@@ -1,5 +1,4 @@
-# Catalog: resources, their map marker types, minimap extras and respawn defaults.
-"""Resource catalog, mirroring the gaming.tools map filter list ("resources" group).
+"""Resource catalog (resources, their map marker types, minimap extras and respawn defaults), mirroring the gaming.tools map filter list ("resources" group).
 
 Keys are the companion's marker types. Live actors carry `markerType`/`spriteKey`;
 scanned rows carry `type` and `map_marker_id` (a lowercase sprite key).
@@ -50,6 +49,8 @@ RESOURCES: tuple[Resource, ...] = (
     Resource("stravidium", "Stravidium Mass", ("StravidiumOre",), "on_foot"),
     Resource("jasmium", "Jasmium Crystal", ("JasmiumOre",), "on_foot"),
     Resource("erythrite", "Erythrite Crystal", ("ErythriteOre",), "on_foot"),
+    # Polar Sink (Blood and Ice, 1.6.0.0): the companion's marker names, seen 2026-12-01
+    Resource("ice", "Glacial Ice", ("GlacialIce",), "on_foot"),
     Resource("basalt", "Basalt Stone", ("BasaltOre",), "on_foot"),
     Resource("granite", "Granite Stone", ("RhyoliteOre",), "on_foot"),
     Resource("fuelcell", "Fuel Cell", ("FuelCellWreckage",), "on_foot"),
@@ -65,6 +66,10 @@ RESOURCES: tuple[Resource, ...] = (
     # no actor marker of their own, so the minimap shows the downed-ship family while you search them
     Resource("shipwrecks", "Fixed shipwrecks", ("Shipwreck",), "on_foot", min_patch=1, pvp_only_applies=False,
              tour=True, variant_of="downed_ships"),
+    # Polar Sink salvage. The chromium nodes keep the companion's own label: gaming.tools gives them Chromium
+    # Mass, players know their pickup as Chromium Scraps (recycled into Mass); viewer.html ALIASES has both
+    Resource("plastic", "Salvaged Plastic", ("SalvagedPlastic",), "on_foot"),
+    Resource("chromium", "Chromium Wreckage", ("IrradiatedParts",), "on_foot"),
     Resource("flour", "Flour Sand", ("FlourSand",), "on_foot"),
     Resource("brittlebush", "Brittle Bush", ("BrittleBush",), "on_foot"),
     Resource("primrose", "Primrose Field", ("PrimroseField",), "on_foot"),
@@ -108,24 +113,39 @@ GROUP_OF = {
     "spice": "Spice", "spice_large": "Spice", "spice_medium": "Spice",
     "iron": "Ore & crystals", "copper": "Ore & crystals", "aluminum": "Ore & crystals", "carbon": "Ore & crystals",
     "titanium": "Ore & crystals", "stravidium": "Ore & crystals", "jasmium": "Ore & crystals", "erythrite": "Ore & crystals",
+    "ice": "Ore & crystals",
     "basalt": "Stone", "granite": "Stone",
     "fuelcell": "Salvage", "scrap": "Salvage", "wrecks": "Salvage", "downed_ships": "Salvage",
-    "shipwrecks": "Salvage",
+    "shipwrecks": "Salvage", "plastic": "Salvage", "chromium": "Salvage",
     "flour": "Plants & sand", "brittlebush": "Plants & sand", "primrose": "Plants & sand", "agave": "Plants & sand",
     "cages": "Loot cages", "cages_ultra": "Loot cages",
 }
-ITEM_GROUPS = {  # gaming.tools item category prefix -> class of looted materials
+ITEM_GROUPS = {  # gaming.tools item category prefix -> class of looted items (loot_crawl.js LOOTED: the same)
     "items/misc/components": "Components",
     "items/misc/refinedresources": "Refined materials",
     "items/misc/rawresources": "Raw materials",
-}  # consumables are never map targets
+    "items/garment/": "Armor",
+    "items/weapons/sidearms": "Weapons", "items/weapons/rifles": "Weapons", "items/weapons/scatterguns": "Weapons",
+    "items/weapons/longblades": "Weapons", "items/weapons/shortblades": "Weapons", "items/weapons/heavyweapons": "Weapons",
+    "items/vehicles/": "Vehicle parts",
+    "items/utility/utilitytools": "Tools", "items/utility/hydrationtools": "Tools",
+    "items/utility/cartographytools": "Tools", "items/utility/gatheringtools": "Tools",
+    "items/utility/buildingtools": "Tools",
+}  # consumables and ammunition are never map targets
 CHANCE_GROUP = "Uniques & schematics"  # looted by chance from any source, on any map
 GROUP_ORDER = ["Spice", "Ore & crystals", "Stone", "Salvage", "Plants & sand", "Loot cages", CHANCE_GROUP,
-               "Components", "Refined materials", "Raw materials"]
-# items you gather from map nodes: they are the map resources above, not loot targets
-MAP_ITEM_IDS = {"spicesand", "stone", "basalt", "bauxiteore", "azuriteore", "magnetiteore", "dolomiterock",
-                "jasmiumcrystal", "erythritecrystal", "t6resourcea", "t6resourceb", "oil", "scrapmetal",
-                "floursand", "fiberplant", "primrose", "saguaro", "graniteore"}
+               "Components", "Refined materials", "Raw materials", "Armor", "Weapons", "Vehicle parts", "Tools"]
+# gaming.tools item id -> the map resource whose nodes give it (the scan database's entity ids, matched to item ids
+# 2026-12-03). These items are the map resources above, not loot targets; an item made from one (Deuterium from
+# Glacial Ice) points at that resource's search.
+NODE_ITEMS = {
+    "spicesand": "spice", "stone": "granite", "basalt": "basalt", "bauxiteore": "aluminum", "azuriteore": "copper",
+    "magnetiteore": "iron", "dolomiterock": "carbon", "jasmiumcrystal": "jasmium", "erythritecrystal": "erythrite",
+    "t6resourcea": "titanium", "t6resourceb": "stravidium", "oil": "fuelcell", "scrapmetal": "scrap",
+    "floursand": "flour", "plantfiber": "brittlebush", "saguaroresourceraw": "agave", "glacialice": "ice",
+    "salvagedplastic": "plastic", "chromiummass": "chromium",
+}
+MAP_ITEM_IDS = frozenset(NODE_ITEMS)
 
 BY_KEY = {r.key: r for r in RESOURCES}
 # the resources with their own tick box on the minimap (size modes and variants share their family's)

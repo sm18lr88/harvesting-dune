@@ -1,5 +1,4 @@
-# Characters: our shared character profile and the guild's, for the settings page's Characters view.
-"""A mixin of app.Detector. It keeps the latest payload of each profile topic, decides when our
+"""A mixin of app.Detector for the settings page's Characters view. It keeps the latest payload of each profile topic, decides when our
 profile goes up (only when it changed, at most every PROFILE_EVERY_S; a switch change or the first
 upload after start at once) and when the guild's profiles are fetched (only while the Characters
 view is open). syncloop.py does the requests; nothing here touches the network or a file.

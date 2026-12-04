@@ -1,6 +1,6 @@
-# World files: learned terrain, spice blows and detection ranges saved per map and layout.
-"""Per-map state on disk. Terrain and blows are per map and Coriolis layout (seed); detection
-ranges are per map. This module is the only writer of terrain-*, blows-* and ranges.json."""
+"""Per-map state on disk: learned terrain, spice blows and detection ranges. Terrain and blows are
+per map and Coriolis layout (seed); detection ranges are per map. This module is the only writer
+of terrain-*, blows-* and ranges.json."""
 
 from __future__ import annotations
 

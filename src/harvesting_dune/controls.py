@@ -1,5 +1,5 @@
-# Controls: settings-page, picker and hotkey actions, and the minimap resource filter.
-"""User actions and the minimap filter (a mixin of app.Detector; it shares the detector's state).
+"""Settings-page, picker and hotkey user actions, and the minimap resource filter (a mixin of
+app.Detector; it shares the detector's state).
 
 Rule: with lines on, the minimap shows exactly the searched resource (ticking another one
 switches the search). Every accepted settings-page choice is saved through settings.save; the
@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 
 from . import settings
-from .catalog import BY_KEY, EXTRA_BY_KEY, GROUP_OF, MINIMAP_EXTRAS, MINIMAP_RESOURCES, RESOURCES
+from .catalog import BY_KEY, EXTRA_BY_KEY, GROUP_OF, GROUP_ORDER, MINIMAP_EXTRAS, MINIMAP_RESOURCES, RESOURCES
 from .objects import LABEL_MAX
 from .vehicle import VEHICLE_CHOICES
 from .zones import ROWS
@@ -85,6 +85,24 @@ class ControlsMixin:
         extras = [[e.key, e.name, e.key in self.minimap_extras] for e in MINIMAP_EXTRAS]
         return {"items": items, "extras": extras, "lines": self.lines_enabled,
                 "linesActive": self.lines_active, "visibleCount": len(self.visible_resources())}
+
+    def resource_choices(self) -> list[dict]:
+        """What you can search for, by class: the map resources, then the looted materials that
+        drop on this map. The settings page and the companion's picker both show exactly this.
+        On a map without any loot (a social hub, say) every material stays a choice: you can pick
+        one before you travel, and its lines appear once you are on a map where it drops."""
+        item_map = self._item_map()
+        world_id = self.store.world[0] if self.store.world else None
+        anywhere = not self.items.has_sources(item_map)
+        rows = [(r.key, r.name, GROUP_OF.get(r.key, "Other")) for r in RESOURCES]
+        for g in self.items.picker(item_map, world_id):
+            rows += [(k, n, g["group"]) for k, n, fixed, ships, *_ in g["items"]
+                     if fixed or ships or anywhere or k == self.resource_key]
+        groups: dict[str, list] = {}
+        for key, name, group in rows:
+            groups.setdefault(group, []).append([key, name])
+        order = {g: i for i, g in enumerate(GROUP_ORDER)}
+        return [{"group": g, "options": groups[g]} for g in sorted(groups, key=lambda g: order.get(g, len(order)))]
 
     # -- actions ---------------------------------------------------------------------------------
     def ui(self, action: str, value: str | None = None) -> bool:

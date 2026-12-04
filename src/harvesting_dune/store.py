@@ -1,5 +1,4 @@
-# Store: tracks actors across snapshots and learns how far away each type loads.
-"""Observation store: turns full-state actor snapshots into tracked resources.
+"""Observation store: turns full-state actor snapshots into tracked resources, and learns how far away each type loads.
 
 The companion publishes `dune.map.actors` as full state on every change (both
 `snapshot` and `delta` replace the whole payload in its own client), so each update is

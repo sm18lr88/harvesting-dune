@@ -1,4 +1,3 @@
-# Ingest: turns companion bus messages into observations, terrain, vehicle and mined-node events.
 """Feed intake for the detector (a mixin of app.Detector; it shares the detector's state).
 
 dune.session -> world and vehicle state; dune.player -> position, terrain and vehicle motion;
@@ -28,7 +27,8 @@ log = logging.getLogger(__name__)
 # load from hundreds of metres away, so this is never the game unloading them. For the ranking a
 # taken node is gone either way, and the pace is how fast your group empties the patch.
 MINE_RADIUS_CM = 6000.0
-MINED_MAX_PER_SNAPSHOT = 4  # more vanishing at once is the list unloading, not mining
+MINED_MAX_PER_SNAPSHOT = 4  # more vanishing around you at once is the area reloading, not mining
+RELOAD_CHECK_CM = 15_000.0  # "around you": every resource loads from much farther away than this
 PACE_GAP_MAX_S, PACE_RANGE_CM = 180.0, 15000.0  # consecutive mines this close in time and space
 LOOT_RADIUS_CM = 2500.0
 IDENTITY_TEXT_MAX = 64  # character names and battlegroup ids are short; this value goes on the wire
@@ -254,16 +254,21 @@ class IngestMixin:
     def _track_mining(self, changes: list, actor_count: int, now: float) -> None:
         """Nodes you mined (they vanish right next to you) and mined nodes the game shows again."""
         pose = self.store.pose
-        vanished = [c for c in changes if c.kind == "status_changed" and c.before is Status.LIVE
+        vanished = [c.tracked.actor for c in changes if c.kind == "status_changed" and c.before is Status.LIVE
                     and c.tracked.status in (Status.MISSING_IN_RANGE, Status.OUT_OF_RANGE)]
-        # one or two nodes vanishing right next to you, with the rest of the list in place: you took
-        # them. Many at once, or the list shrinking, is the game unloading an area.
-        if (pose is not None and 0 < len(vanished) <= MINED_MAX_PER_SNAPSHOT
-                and self._last_actor_count - actor_count <= MINED_MAX_PER_SNAPSHOT):
-            for c in vanished:
-                a = c.tracked.actor
-                if a.marker in NODE_MARKERS and pose.dist2d(a.x, a.y) <= MINE_RADIUS_CM:
+        if pose is not None and vanished:
+            # one or two nodes vanishing right next to you, with the rest around you in place: you took
+            # them. Many around you at once is the game reloading the area. The far edge of the list
+            # unloads all the time while you move (live 2026-12-02: gathers missed while walking), so it
+            # says nothing about what happened next to you.
+            around = [a for a in vanished if pose.dist2d(a.x, a.y) <= RELOAD_CHECK_CM]
+            taken = [a for a in around if a.marker in NODE_MARKERS and pose.dist2d(a.x, a.y) <= MINE_RADIUS_CM]
+            if len(around) <= MINED_MAX_PER_SNAPSHOT:
+                for a in taken:
                     self._record_mined(a, now)
+            elif taken:
+                log.info("not counted as taken: %s node(s) vanished next to you with %s actors around you (the area reloading)",
+                         len(taken), len(around))
         self._last_actor_count = actor_count
         if self.mined_nodes.items or self.mined_nodes.expired:
             live = [c.tracked.actor for c in changes

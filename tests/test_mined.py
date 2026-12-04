@@ -97,6 +97,31 @@ def test_mining_in_a_sparse_spot_still_counts():
     assert list(det.mined) == ["n0"]
 
 
+def test_mining_counts_while_the_far_edge_of_the_list_unloads():
+    # live 2026-12-02: nodes gathered next to you went uncounted while you walked
+    det = _setup()
+    edge = [ore(f"e{i}", 0, 100_000 + 300 * i, marker="StravidiumOre") for i in range(6)]  # 1 km away
+    actors(det, *NEAR, *FAR, *edge, t=2)
+    actors(det, NEAR[0], *NEAR[2:], *FAR, t=3)  # you take n1 while six nodes 1 km away unload
+    assert list(det.mined) == ["n1"]
+
+
+def test_nodes_around_you_vanishing_together_are_the_area_reloading():
+    det = _setup()
+    actors(det, *NEAR, *FAR, t=2)
+    actors(det, *FAR, t=3)  # all five next to you at once, the rest of the list in place
+    assert det.mined == {}
+
+
+def test_a_taken_node_listed_again_soon_is_there_but_teaches_no_respawn():
+    det = _setup()
+    actors(det, *NEAR, *FAR, t=2)
+    actors(det, NEAR[0], *NEAR[2:], *FAR, t=3)  # n1 vanished next to you
+    assert list(det.mined) == ["n1"]
+    actors(det, *NEAR, *FAR, t=23)  # listed again 20 s later: the list flickered
+    assert det.mined == {} and "stravidiumore" not in det.learning.data["respawn"]
+
+
 
 def test_mining_pace_is_learned_from_consecutive_mines(tmp_path):
     det = _setup(tmp_path)

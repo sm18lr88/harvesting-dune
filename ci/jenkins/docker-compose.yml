@@ -1,0 +1,32 @@
+# Jenkins for harvesting-dune on Docker Desktop. Start it with ci/jenkins/setup.ps1, which also
+# creates the secrets below and registers this PC as the Windows build agent.
+name: harvesting-dune-jenkins
+
+services:
+  jenkins:
+    build: .
+    image: harvesting-dune-jenkins
+    container_name: harvesting-dune-jenkins
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"  # this PC only; the agent connects over WebSocket on the same port
+    environment:
+      JAVA_OPTS: -Djenkins.install.runSetupWizard=false
+      CASC_JENKINS_CONFIG: /casc/casc.yaml
+      AGENT_ROOT: ${AGENT_ROOT:?run ci/jenkins/setup.ps1}
+    secrets:
+      - admin_password
+      - github_token
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - ./casc.yaml:/casc/casc.yaml:ro
+      - ./jobs.groovy:/casc/jobs.groovy:ro
+
+secrets:
+  admin_password:
+    file: ./.secrets/admin_password
+  github_token:
+    file: ./.secrets/github_token
+
+volumes:
+  jenkins_home:

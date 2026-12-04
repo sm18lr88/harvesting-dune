@@ -420,7 +420,7 @@ Rate limits:
 
 - The loop keeps each sync's promise (`nextS`): when the player slows down (moving to standing, world to menu), the next sync still comes within the promised time.
 
-- The client syncs at once after you enter a world, save a key, turn sync back on, change a sharing switch, or open the guild lists on the settings page.
+- The client syncs at once after you enter a world, save a key, turn sync back on, change a sharing switch, or open the settings page. The page always shows the guild lists, so it asks once when it opens.
 - When the server cut the sightings list at 500, the client syncs again at once.
 - After a failure, it waits 30, 60, 120, 300, then 600 seconds. A good response resets the wait.
 - Records the server did not acknowledge go out with the next sync, but only in the same partition. After a world change they are dropped: their coordinates mean nothing in the new world.

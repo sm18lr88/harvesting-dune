@@ -1,5 +1,5 @@
-# Model: parses companion payloads into actors, poses and bus messages.
-"""Payload shapes published by the gaming.tools companion bridge.
+"""Payload shapes published by the gaming.tools companion bridge, parsed into actors, poses and
+bus messages.
 
 Field names mirror the companion's own renderer (app.gaming.tools map chunk), which
 consumes the `dune.map.actors`, `dune.player` and `dune.session` topics:

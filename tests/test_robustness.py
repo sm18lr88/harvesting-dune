@@ -162,6 +162,21 @@ def test_odd_messages_from_a_page_never_stop_the_feed():
     assert det.store.pose is not None and det.store.pose.x == 5.0
 
 
+def test_the_pickers_settings_button_opens_the_settings_page(monkeypatch):
+    det = Detector(None, min_rescore_s=0)
+    opened = []
+    monkeypatch.setattr(runner_mod.webbrowser, "open", opened.append)
+
+    class Hub:
+        async def messages(self):
+            yield type("P", (), {"url": "test"})(), {"type": "ui", "action": "open_settings"}
+
+    r = runner_mod.Runner.__new__(runner_mod.Runner)
+    r.det, r.hub, r.settings_url = det, Hub(), "http://127.0.0.1:9999/"
+    asyncio.run(r.consume())
+    assert opened == ["http://127.0.0.1:9999/#settings"]
+
+
 def test_a_crashing_background_loop_is_restarted(monkeypatch):
     monkeypatch.setattr(runner_mod, "RESTART_BACKOFF_S", (0.0,))
     calls = []

@@ -1,5 +1,5 @@
-# Learning: values learned from play (respawn times, mining pace, map grids) and their file.
-"""Values learned from your own play, saved in data\\learned.json (the only writer of that file).
+"""Values learned from your own play (respawn times, mining pace, map grids), saved in
+data\\learned.json (the only writer of that file).
 
 Each value is used once it has LEARN_MIN_SAMPLES samples; until then a default applies.
 """

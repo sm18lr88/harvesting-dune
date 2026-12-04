@@ -1,0 +1,44 @@
+// Finds published GitHub releases without latest.json (the last file a release build attaches, after
+// the installer and the ZIP; installed copies update from it) and builds each one with the
+// harvesting-dune job. A release whose build fails is remembered in failed-releases.txt and
+// not retried; build it by hand (harvesting-dune > Build with Parameters) once it is fixed.
+pipeline {
+    agent { label 'windows' }
+    options {
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        skipDefaultCheckout()
+    }
+    stages {
+        stage('Releases without latest.json') {
+            steps {
+                script {
+                    def tags = ''
+                    withCredentials([usernamePassword(credentialsId: 'github', usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')]) {
+                        tags = pwsh(returnStdout: true, script: '''
+                            $repo = 'sm18lr88/harvesting-dune'
+                            $failed = if (Test-Path failed-releases.txt) { @(Get-Content failed-releases.txt) } else { @() }
+                            $releases = gh release list -R $repo --exclude-drafts --limit 20 --json tagName | ConvertFrom-Json
+                            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+                            foreach ($r in $releases) {
+                                if ($failed -contains $r.tagName) { continue }
+                                $assets = @(gh release view $r.tagName -R $repo --json assets -q '.assets[].name')
+                                if ($assets -notcontains 'latest.json') { $r.tagName }
+                            }
+                        ''').trim()
+                    }
+                    for (tag in tags.split('\n')) {
+                        tag = tag.trim()
+                        if (!tag) { continue }
+                        echo "Building release ${tag}"
+                        def run = build(job: 'harvesting-dune', parameters: [string(name: 'RELEASE_TAG', value: tag)], propagate: false)
+                        if (run.result != 'SUCCESS') {
+                            pwsh "Add-Content failed-releases.txt '${tag}'"
+                            unstable("Release ${tag} did not build: ${run.absoluteUrl}")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

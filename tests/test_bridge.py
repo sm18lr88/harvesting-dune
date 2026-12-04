@@ -163,7 +163,7 @@ globalThis.document = { readyState: 'complete', body: { appendChild(n) { nodes._
   getElementById: (id) => nodes[id] || (made.length ? (nodes[id] = el()) : null), createElement: () => el(), createTextNode: () => ({}) };
 globalThis.__harvestingDuneEmit = () => {}; globalThis.fetch = async () => new Response('[]');
 eval(SCRIPT);
-const r = __dd.renderPicker([['spice', 'Spice']], [['auto', 'auto']], 'spice', 'auto', 'ok', { lines: true, items: [['iron', 'Iron Ore', true]] });
+const r = __dd.renderPicker([{ group: 'Spice', options: [['spice', 'Spice']] }], [['auto', 'auto']], 'spice', 'auto', 'ok', { lines: true, items: [['iron', 'Iron Ore', true]] }, 'http://127.0.0.1:8765/');
 console.log(JSON.stringify({ r })); process.exit(0);
 """.replace("SCRIPT", json.dumps(BRIDGE_SCRIPT)).replace("PATH", json.dumps(path))
     out = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, timeout=30, check=False)
@@ -320,6 +320,35 @@ console.log(JSON.stringify({ set, idle, first, logs: emitted.filter((e) => e.typ
     assert r["set"] == "ok" and r["idle"] == "idle"
     assert sorted(n for n, _ in r["first"]) == [33, 33]  # one ring per item, no line to the player
     assert r["logs"] == []  # no report(...) call
+
+
+def test_a_scan_request_the_page_cancels_is_not_reported_as_a_problem():
+    code = r"""
+const emitted = [];
+const wv = { postMessage() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
+globalThis.window = globalThis; globalThis.chrome = { webview: wv };
+globalThis.location = { pathname: '/dune/minimap' };
+globalThis.document = { readyState: 'loading', getElementById: () => null };
+globalThis.__harvestingDuneEmit = (s) => emitted.push(JSON.parse(s));
+let failure;
+globalThis.fetch = async () => ({ ok: true, status: 200, clone: () => ({ json: async () => { throw failure; } }) });
+eval(SCRIPT);
+__dd.set({ stale: ['SpiceField:1:2'] });
+(async () => {
+  const url = 'https://dune-api-v2.gaming.tools/actors?world=survival_1&seed=2';
+  failure = new DOMException('The user aborted a request.', 'AbortError');  // live 2026-11-13
+  const aborted = await fetch(url);
+  const quiet = emitted.filter((e) => e.type === 'log').length;
+  failure = new Error('broken body');
+  await fetch(url);
+  console.log(JSON.stringify({ passedOn: aborted.status, quiet, logs: emitted.filter((e) => e.type === 'log').length }));
+  process.exit(0);
+})();
+""".replace("SCRIPT", json.dumps(BRIDGE_SCRIPT))
+    out = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, timeout=30, check=False)
+    assert out.returncode == 0, out.stderr
+    r = json.loads(out.stdout.splitlines()[0])
+    assert r == {"passedOn": 200, "quiet": 0, "logs": 1}  # the page gets its response; only a real fault is reported
 
 
 def test_farm_route_draws_one_line_to_the_next_stop_and_numbered_rings():

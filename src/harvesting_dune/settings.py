@@ -1,6 +1,6 @@
-# Settings: reads and writes data\settings.json (the choices made on the settings page).
-"""The settings file. Its values live on the detector (they are read everywhere); this module is
-the only reader and writer of the file, and checks every value it reads."""
+"""The settings file, data\\settings.json: the choices made on the settings page. Its values live
+on the detector (they are read everywhere); this module is the only reader and writer of the
+file, and checks every value it reads."""
 
 from __future__ import annotations
 

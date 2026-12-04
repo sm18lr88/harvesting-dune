@@ -1,5 +1,5 @@
-# Peerview: what the guild shared, merged in memory and shown as aged rings, a roster and lists.
-"""Receive side of guild sync, a base of peers.PeerMixin (so of app.Detector).
+"""What the guild shared: merged in memory and shown as aged rings, a roster and lists. Receive
+side of guild sync, a base of peers.PeerMixin (so of app.Detector).
 
 Ages arrive relative to the server's clock and are turned into feed-clock times at merge
 (`seen_at = clock - ageS`), so replays and the live feed age peer rows the same way. Peer rows

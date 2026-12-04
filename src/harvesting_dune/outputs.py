@@ -1,10 +1,11 @@
-# Outputs: what the companion shows (destination, route, alternative lines, badge, picker).
 """Companion-facing output (a mixin of app.Detector; it shares the detector's state).
 
 Contract with bridge.js (`__dd.set(page_state())`):
     dest: {hasDestination, x, y, z, title, detail} | None   -> the companion's destination marker
     route: {mapId, stops: [{x, y, z, houseName}]} | None      -> the main (cyan) line
-    alternatives: [{x, y, size, kind, color, weight}]        -> thin extra lines; kind "peer" / "member" draw a ring only (ring in cm, default 4000), never pulsed;
+    alternatives: [{x, y, size, kind, color, weight}]        -> thin extra lines (their colour is the depth hue when an area is in a cave or up a cliff);
+                                                              kind "peer" / "member" draw a ring only (ring in cm, default 4000), never pulsed;
+                                                              kind "depth": a ring in the depth hue around the main target;
                                                               farm route: "route-stop" rings carry `num` (drawn inside), "route-done" rings are dim
     stale: [row key]                                          -> scan rows the page must drop
     extraActors: [actor]                                      -> overlay markers we add
@@ -17,14 +18,17 @@ With the gate closed (gate.py) every key is empty and the badge is None: the det
 
 from __future__ import annotations
 
+import colorsys
 import math
+import statistics
 import time
 
 from . import logsetup
 from .areas import AREA_RADIUS_CM, PATCH_CM, Area
-from .catalog import NEVER_TARGET, RESOURCES
+from .catalog import NEVER_TARGET
 from .ranking import ALT_LIMIT, ROUTED_AREAS
 from .store import REMEMBER_SPICE_S, Status
+from .terrain import VEHICLES
 from .vehicle import VEHICLE_CHOICES
 from .zones import is_pvp
 
@@ -48,9 +52,27 @@ SHIP_STYLE = {"color": "rgba(255,80,80,0.95)", "weight": 3}
 CHANCE_STYLE = ({"color": "rgba(255,209,102,0.95)", "weight": 3}, {"color": "rgba(255,209,102,0.55)", "weight": 2})
 
 
+def depth_color(depth_m: float | None, alpha: float) -> str | None:
+    """The hue for an area this far below (negative) or above the ground; None near the ground or unknown."""
+    if depth_m is None or abs(depth_m) < DEPTH_HUE_M[0]:
+        return None
+    start, end = DEPTH_HUES[0] if depth_m < 0 else DEPTH_HUES[1]
+    t = min((abs(depth_m) - DEPTH_HUE_M[0]) / (DEPTH_HUE_M[1] - DEPTH_HUE_M[0]), 1.0)
+    r, g, b = colorsys.hls_to_rgb((start + (end - start) * t) / 360, 0.6, 0.9)
+    return f"rgba({round(r * 255)},{round(g * 255)},{round(b * 255)},{alpha})"
+
+
 def pct(p: float) -> str:
     return f"{p * 100:.1f}%" if p < 0.1 else f"{round(p * 100)}%"
 NOTICE_S = 60.0
+LEVEL_M = 10  # a target this far above or below you is in a cave or up a cliff: the badge says so
+LEVEL_NEAR_M = 500  # ...said only this close: from farther away your own height says nothing about the target's
+# Depth hue: an area whose nodes sit this far below (or above) the ground around it is coloured, strongest from
+# the second value on. 20 m: a surface patch in a dip sits 14 m under the 1 km median (live, Polar Sink).
+DEPTH_HUE_M = (20, 80)
+DEPTH_HUES = ((200.0, 275.0), (45.0, 10.0))  # below: blue -> violet; above: amber -> red-orange
+DEPTH_RING_CM = 6_000.0
+DEPTH_RING_WEIGHT = 3
 SHORT_NAMES = {"spice_large": "Spice L", "spice_medium": "Spice M", "spice": "Spice", "cages": "Cages R+UR",
                "cages_ultra": "Ultra-rare cages", "wrecks": "Vehicle wrecks", "downed_ships": "Downed ships",
                "shipwrecks": "Shipwrecks"}
@@ -151,10 +173,11 @@ class OutputsMixin:
             state["alternatives"] = self.alternatives(None) if lines else []
             return
         best = top[0]
+        bx, by, bz = self.aim(best)
         state["dest"] = {
             "hasDestination": True,
-            "x": best.x, "y": best.y, "z": best.z,
-            "title": f"{self.resource.name} · " + ("most likely place" if self.resource.chance else f"best for {self.plan_vehicle}"),
+            "x": bx, "y": by, "z": bz,
+            "title": self._dest_title(best),
             "detail": self.describe(best),
         }
         # the main line from you to the best target: the minimap is zoomed far in and has no edge
@@ -167,9 +190,42 @@ class OutputsMixin:
             stops = top if self.resource.tour else [best]
             state["route"] = {
                 "mapId": self.scan.map_id or (self.store.world[0] if self.store.world else None),
-                "stops": [{"x": a.x, "y": a.y, "z": a.z, "houseName": f"{self.resource.name} · {self.describe(a)}"} for a in stops],
+                "stops": [dict(zip(("x", "y", "z"), self.aim(a), strict=True), houseName=f"{self.resource.name} · {self.describe(a)}")
+                          for a in stops],
             }
-            state["alternatives"] = [] if self.resource.tour else self.alternatives(best)
+            state["alternatives"] = ([] if self.resource.tour else self.alternatives(best)) + self.depth_marks(best)
+
+    def depth_m(self, area: Area) -> float | None:
+        """How far the area's nodes sit below (negative) or above the typical ground within ~1 km, in metres:
+        known wherever you stand, unlike your own height. None while that ground is unknown; spice fields lie
+        on the sand."""
+        if self.resource.harvest == "drive_over":
+            return None
+        ground = self.grid.ground_below(area.x, area.y)
+        if ground is None:
+            return None
+        return round((statistics.median(n.z for n in area.nodes) - ground) / 100)
+
+    def depth_marks(self, best: Area) -> list[dict]:
+        """A ring in the depth hue around the main target when it is in a cave or up a cliff."""
+        color = depth_color(self.depth_m(best), 0.9)
+        if color is None:
+            return []
+        x, y, _ = self.aim(best)
+        return [{"x": x, "y": y, "size": None, "kind": "depth", "ring": DEPTH_RING_CM, "color": color,
+                 "weight": DEPTH_RING_WEIGHT}]
+
+    def aim(self, area: Area) -> tuple[float, float, float]:
+        """The point the marker and the lines lead to for an area: one of its own nodes, never the area's centre.
+        An area spans about 500 m and its centre is a weighted mean, often bare ground between the rocks (live
+        2026-11-13: granite in Hagga Basin, 66 to 142 m from the nearest rock). Spice: the most valuable field.
+        Nodes you gather by hand: the most certain one, the nearest of those to you."""
+        pose = self.store.pose
+        if self.resource.harvest == "drive_over" or pose is None:
+            node = max(area.nodes, key=lambda n: n.value() * n.likelihood)
+        else:
+            node = min(area.nodes, key=lambda n: (-n.likelihood, math.hypot(n.x - pose.x, n.y - pose.y)))
+        return node.x, node.y, node.z
 
     def ship_marks(self) -> list[dict]:
         """A flashing ring on each downed ship the game shows right now, whatever you search: they are rare and
@@ -260,8 +316,12 @@ class OutputsMixin:
                 continue  # the same patch as a line already drawn
             chosen.append(a)
             seen = a.live_nodes or any(n.source == "memory" for n in a.nodes)
-            style = ALT_STYLE["large"] if seen else ALT_STYLE["small"]
-            out.append(((rank,), {"x": a.x, "y": a.y, "size": None, "kind": "area" if seen else "scan", **style}))
+            style = dict(ALT_STYLE["large"] if seen else ALT_STYLE["small"])
+            hue = depth_color(self.depth_m(a), float(style["color"].rsplit(",", 1)[1].rstrip(")")))
+            if hue is not None:
+                style["color"] = hue
+            x, y, _ = self.aim(a)
+            out.append(((rank,), {"x": x, "y": y, "size": None, "kind": "area" if seen else "scan", **style}))
         return out
 
     def status_text(self) -> str:
@@ -319,19 +379,45 @@ class OutputsMixin:
         top = self.top(1)
         if self.store.pose is None:
             return "waiting"
-        if top:
-            d = top[0].distance_m or 0
-            first = "next" if self.resource.tour else "best"
-            where = f"{first} {d / 1000:.1f} km" if d >= 1000 else f"{first} {d} m"
-            if self.resource.tour:
-                return where + f" · {len(self.top(self.route_stops()))} stops on the route"
-            if self.resource.chance:
-                return where + f" · {pct(top[0].find_chance())} chance"
-            if self.resource.harvest != "drive_over":
-                done = self.mined_nodes.near(top[0].x, top[0].y, {m.lower() for m in self.resource.marker_types})
-                where += f" · {len(top[0].nodes)} left · {done} mined" if done else f" · {len(top[0].nodes)} nodes"
-            return where
-        return self._badge_none()
+        if not top:
+            return self._badge_none()
+        d = top[0].distance_m or 0
+        first = "next" if self.resource.tour else "best"
+        return (f"{first} {d / 1000:.1f} km" if d >= 1000 else f"{first} {d} m") + self._badge_detail(top[0])
+
+    def _badge_detail(self, best: Area) -> str:
+        """What follows the distance on the badge: route stops, find chance, target height or node count."""
+        if self.resource.tour:
+            return f" · {len(self.top(self.route_stops()))} stops on the route"
+        if self.resource.chance:
+            return f" · {pct(best.find_chance())} chance"
+        level = self.level_note(best)
+        if level:
+            return f" · {level}"
+        if self.resource.harvest == "drive_over":
+            return ""
+        done = self.mined_nodes.near(best.x, best.y, {m.lower() for m in self.resource.marker_types})
+        return f" · {len(best.nodes)} left · {done} mined" if done else f" · {len(best.nodes)} nodes"
+
+    def _dest_title(self, best: Area) -> str:
+        """The map marker's title; a target far above or below you says so."""
+        title = f"{self.resource.name} · " + ("most likely place" if self.resource.chance else f"best for {self.plan_vehicle}")
+        level = self.level_note(best)
+        return f"{title} · {level} you" if level else title
+
+    def level_note(self, area: Area) -> str:
+        """'32 m below' when the area's nearest target is well above or below you, else ''.
+        Cages, ore and crystals sit in caves too (live 2026-11-13: a cage 32 m under the Sheol; 2026-12-01:
+        Polar Sink erythrite 17 to 70 m under the plain the line ended on): right on the map, nothing to see
+        where the line ends. Said only near it and on the ground; spice fields always lie on the sand."""
+        pose, cur = self.store.pose, self.vehicles.current
+        if pose is None or self.resource.harvest == "drive_over" or (cur in VEHICLES and VEHICLES[cur].flies):
+            return ""
+        node = min(area.nodes, key=lambda n: math.hypot(n.x - pose.x, n.y - pose.y))
+        dz = round((node.z - pose.z) / 100)
+        if abs(dz) < LEVEL_M or math.hypot(node.x - pose.x, node.y - pose.y) > LEVEL_NEAR_M * 100:
+            return ""
+        return f"{abs(dz)} m {'below' if dz < 0 else 'above'}"
 
     def _badge_none(self) -> str:
         away = self.item_away()
@@ -357,7 +443,7 @@ class OutputsMixin:
             # the Deep Desert: its places depend on the week's layout
             return "none in this week's map" if layout else "waiting for this week's map"
         away = self.items.elsewhere(key, world[0], limit=1)
-        return f"travel to {away[0]['region']}" if away else None
+        return f"travel to {away[0]['region']}" if away else self.items.how_text(key)  # nothing drops it: made from ...
 
     def _badge_tail(self) -> str:
         if self.lines_enabled and not self.lines_active:
@@ -370,7 +456,7 @@ class OutputsMixin:
 
     def picker(self) -> dict:
         return {
-            "resources": [[r.key, r.name] for r in RESOURCES],
+            "resources": self.resource_choices(),  # grouped, exactly as on the settings page
             "vehicles": [[v, "Vehicle: auto" if v == "auto" else f"Vehicle: {v}"] for v in VEHICLE_CHOICES],
             "selected": self.resource_key,
             "vehicle": self.vehicles.override or "auto",

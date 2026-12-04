@@ -9,7 +9,7 @@ import pytest
 from helpers import ore, pose, session
 
 from harvesting_dune.app import Detector
-from harvesting_dune.catalog import GROUP_OF, RESOURCES
+from harvesting_dune.catalog import GROUP_OF, GROUP_ORDER, RESOURCES
 from harvesting_dune.feed import BusMessage
 from harvesting_dune.itemsources import CACHE_VERSION, ItemSources
 
@@ -28,7 +28,7 @@ CRAWL = {
              ["deepdesert_1_07", 50_000, 50_000, 0, "Primitive Container", 0.8, 1, 8],
          ]},
         {"id": "stone", "name": "Granite Stone", "categories": ["items/misc/rawresources"], "drops": []},  # a map resource
-        {"id": "knife", "name": "Knife", "categories": ["items/weapons/shortblades"], "drops": []},  # not a material
+        {"id": "darts", "name": "Light Darts", "categories": ["items/weapons/ammunition"], "drops": []},  # never a target
     ],
 }
 
@@ -44,7 +44,7 @@ def test_index_keeps_materials_groups_them_and_skips_map_resources(tmp_path):
     assert src.ingest(CRAWL) == 1
     again = ItemSources(tmp_path)  # cached
     [g] = again.picker("survival_1")
-    assert g["group"] == "Components" and g["items"] == [["item:t4mysatarilcomponent1", "Diamondine Dust", 6, False, False]]
+    assert g["group"] == "Components" and g["items"] == [["item:t4mysatarilcomponent1", "Diamondine Dust", 6, False, False, ""]]
     assert again.resource("item:t4mysatarilcomponent1").min_patch == 1
 
 
@@ -156,7 +156,7 @@ def test_parts_from_downed_ships_go_to_a_seen_ship_never_to_the_map_origin(tmp_p
     det.ui("minimap_toggle", "item:t1explorationcomponent")
     det.vehicles.set_override("ornithopter")
     [g] = det.items.picker("survival_1")
-    assert g["items"] == [["item:t1explorationcomponent", "Holtzman Actuator", 2, True, False]]  # 2 fixed places + ships
+    assert g["items"] == [["item:t1explorationcomponent", "Holtzman Actuator", 2, True, False, ""]]  # 2 fixed places + ships
     assert all(abs(n.x) > 1000 for n in det.item_nodes(det.resource_key, 1))  # nothing at the origin
     _actors(det, 2, SHIP)
     det.compute(3)
@@ -314,6 +314,33 @@ eval(SCRIPT).then((s) => { console.log(s); process.exit(0); });
     assert det.snapshot()["itemInfo"]["reward"] == ["Target the Top"]
 
 
+def test_the_companion_picker_offers_exactly_the_settings_page_choices(tmp_path):
+    det = Detector(None, data_dir=tmp_path, min_rescore_s=0)
+    only_in_the_deep_desert = {"id": "t6plasteelcomponent", "name": "Plasteel Plate", "categories": ["items/misc/components"],
+                               "drops": [["deepdesert_1_03", 0, 0, 0, "Primitive Container", 0.5, 1, 2]]}
+    det.items.ingest({**CRAWL, "materials": [*CRAWL["materials"], only_in_the_deep_desert]})
+    session(det, "survival_1")
+    choices = det.picker()["resources"]
+    assert choices == det.snapshot()["resourceChoices"]
+    groups = [g["group"] for g in choices]
+    assert groups == sorted(groups, key=GROUP_ORDER.index)
+    options = {g["group"]: g["options"] for g in choices}
+    assert options["Components"] == [["item:t4mysatarilcomponent1", "Diamondine Dust"]]  # plasteel does not drop here
+    assert [k for g in choices for k, _ in g["options"] if not k.startswith("item:")] == [r.key for r in RESOURCES]
+    assert det.snapshot()["itemsHere"] is True
+
+
+def test_on_a_map_without_loot_every_material_can_be_chosen(tmp_path):
+    det = detector(tmp_path)
+    session(det, "sh_harkovillage")  # a social hub: nothing drops loot there
+    snap = det.snapshot()
+    assert snap["itemsHere"] is False
+    components = next(g for g in snap["resourceChoices"] if g["group"] == "Components")
+    assert components["options"] == [["item:t4mysatarilcomponent1", "Diamondine Dust"]]
+    det.ui("minimap_toggle", "item:t4mysatarilcomponent1")  # the page's checkbox
+    assert det.resource_key == "item:t4mysatarilcomponent1"
+
+
 def test_consumables_are_never_targets_even_from_an_old_cache(tmp_path):
     crawl = {"built": 1, "materials": [
         {"id": "water", "name": "Water Pack", "categories": ["items/utility/consumables"],
@@ -352,9 +379,10 @@ def test_rows_without_a_position_are_skipped_in_a_crawl_and_in_an_old_cache(tmp_
     assert again.info("item:dust", "deepdesert_1_03")["sources"] == []
 
 
-def _run_crawl(cdn_items: dict, refuse: str = "") -> str:
-    """loot_crawl.js against a fake CDN; `refuse` ("entities" / "items") answers those fetches non-2xx."""
-    from harvesting_dune.loot import CRAWL_SCRIPT
+def _run_crawl(cdn_items: dict, refuse: str = "", check: bool = False) -> str:
+    """loot_crawl.js (`check`: its fingerprint check) against a fake CDN; `refuse` ("entities" / "items")
+    answers those fetches non-2xx."""
+    from harvesting_dune.loot import CHECK_SCRIPT, CRAWL_SCRIPT
 
     code = r"""
 const enc = (v) => { const arr = []; const put = (x) => { const i = arr.length; arr.push(null);
@@ -367,7 +395,7 @@ globalThis.fetch = async (url) => { const p = new URL(url).pathname; const m = p
     : m && ITEMS[m[1]] && REFUSE !== 'items' ? { id: m[1], ...ITEMS[m[1]] } : null;
   return { ok: !!body, json: async () => enc(body) }; };
 eval(SCRIPT).then((s) => console.log(s), (e) => console.log('REJECTED ' + e.message));
-""".replace("DATA", json.dumps(cdn_items)).replace("WHICH", json.dumps(refuse)).replace("SCRIPT", json.dumps(CRAWL_SCRIPT))
+""".replace("DATA", json.dumps(cdn_items)).replace("WHICH", json.dumps(refuse)).replace("SCRIPT", json.dumps(CHECK_SCRIPT if check else CRAWL_SCRIPT))
     out = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, timeout=30, check=False)
     assert out.returncode == 0, out.stderr
     return out.stdout.splitlines()[0]
@@ -385,6 +413,72 @@ def test_an_empty_schematic_vendor_list_falls_back_to_the_items_own_vendors():
                        "schematicSoldBy": [], "soldBy": [{"entity": {"name": "Boot Vendor"}, "price": 900}]}}
     [u] = json.loads(_run_crawl(boots))["uniques"]
     assert u["via"] == "item" and u["sold"] == [["Boot Vendor", 900, None]]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_ordinary_gear_with_drop_places_is_searchable_but_ammunition_and_consumables_are_not(tmp_path):
+    here = [{"map": {"id": "polarcap_1", "name": "Polar Sink"},
+             "locations": [{"x": 500, "y": 0, "z": 0, "name": "Basic Container", "chance": 0.2}]}]
+    gear = {
+        "boots": {"name": "Water Shipper Heavy Boots", "rarity": "Common", "dropLocations": here,
+                  "categories": ["items/garment", "items/garment/heavyarmor", "items/garment/heavyarmor/feet"]},
+        "psu": {"name": "Buggy PSU Mk5", "rarity": "Common", "dropLocations": here,
+                "categories": ["items/vehicles", "items/vehicles/buggy", "items/vehicles/buggy/psu"]},
+        "dirk": {"name": "Adept Dirk", "rarity": "Common", "dropLocations": here,
+                 "categories": ["items/weapons", "items/weapons/shortblades"]},
+        "torch": {"name": "Welding Torch Mk5", "rarity": "Common", "dropLocations": here,
+                  "categories": ["items/utility", "items/utility/utilitytools", "items/utility/utilitytools/utility"]},
+        "darts": {"name": "Light Darts", "rarity": "Common", "dropLocations": here,
+                  "categories": ["items/weapons", "items/weapons/ammunition"]},
+        "kit": {"name": "Healkit", "rarity": "Common", "dropLocations": here,
+                "categories": ["items/utility", "items/utility/consumables", "items/utility/consumables/healkit"]},
+    }
+    crawl = json.loads(_run_crawl({**CDN_ITEMS, **gear}))
+    assert {m["id"] for m in crawl["materials"]} == {"dust", "boots", "psu", "dirk", "torch"}  # uniques stay chance finds
+    det = Detector(None, data_dir=tmp_path, min_rescore_s=0)
+    det.items.ingest(crawl)
+    groups = {g["group"]: {r[1]: r[2] for r in g["items"]} for g in det.items.picker("polarcap_1")}
+    assert groups["Armor"] == {"Water Shipper Heavy Boots": 1} and groups["Vehicle parts"] == {"Buggy PSU Mk5": 1}
+    assert groups["Weapons"] == {"Adept Dirk": 1} and groups["Tools"] == {"Welding Torch Mk5": 1}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_items_nothing_drops_are_listed_with_what_they_are_made_or_recycled_from(tmp_path):
+    # live 2026-12-03: "i don't see Deuterium" - refined from Glacial Ice, it drops nowhere
+    def recipe(*ids):
+        return [{"qualityLevels": [{"ingredients": [{"entity": {"id": i, "name": n}} for i, n in ids]}]}]
+
+    made = {
+        "deuterium": {"name": "Deuterium", "rarity": "Common", "categories": ["items/misc", "items/misc/refinedresources"],
+                      "recipes": recipe(("glacialice", "Glacial Ice"))},
+        "chromiummass": {"name": "Chromium Mass", "rarity": "Common", "categories": ["items/misc/rawresources"],
+                         "recycledFrom": [{"id": "chromiumscraps", "name": "Chromium Scraps"}]},  # a map resource
+        "chromiumscraps": {"name": "Chromium Scraps", "rarity": "Common", "categories": ["items/misc/rawresources"]},
+        "buggyengine_7": {"name": "Chromium Buggy Engine", "rarity": "Common", "categories": ["items/vehicles/buggy/engine"],
+                          "recipes": recipe(("chromiumingot", "Chromium Ingot"), ("deuterium", "Deuterium"))},
+        "kit": {"name": "Healkit", "rarity": "Common", "categories": ["items/utility/consumables"],
+                "recipes": recipe(("plantfiber", "Plant Fiber"))},
+        "iceyield": {"name": "Icehound Mining Package", "rarity": "Unique", "categories": ["items/augment/vehicle"],
+                     "recipes": recipe(("deuterium", "Deuterium"))},  # every augment is Unique; this one drops nowhere
+    }
+    crawl = json.loads(_run_crawl({**CDN_ITEMS, **made}))
+    assert {m["id"] for m in crawl["materials"]} == {"dust", "deuterium", "chromiummass", "chromiumscraps", "buggyengine_7"}
+    det = Detector(None, data_dir=tmp_path, min_rescore_s=0)
+    det.items.ingest(crawl)
+    rows = {r[1]: r for g in det.items.picker("polarcap_1") for r in g["items"]}
+    assert "Chromium Mass" not in rows  # the Chromium Wreckage nodes give it: a map resource, not an item to loot
+    assert (rows["Deuterium"][5], rows["Chromium Scraps"][5], rows["Chromium Buggy Engine"][5]) == ("made", "none", "made")
+    assert rows["Diamondine Dust"][5] == ""  # it drops somewhere
+    augment = next(g for g in det.items.picker("polarcap_1") if any(r[1] == "Icehound Mining Package" for r in g["items"]))
+    assert augment["group"] == "Uniques & schematics" and rows["Icehound Mining Package"][4:] == [False, "made"]
+    info = det.items.info("item:buggyengine_7", "polarcap_1")
+    assert info["madeFrom"] == [{"key": None, "name": "Chromium Ingot"}, {"key": "item:deuterium", "name": "Deuterium"}]
+    assert det.items.info("item:deuterium", "polarcap_1")["madeFrom"] == [{"key": "ice", "name": "Glacial Ice"}]
+    session(det, "polarcap_1")
+    pose(det, 0, 0, t=1)
+    det.ui("resource", "item:deuterium")
+    det.compute(2)
+    assert "made from Glacial Ice" in det.badge(now=0)
 
 
 def _dust(*drops) -> dict:

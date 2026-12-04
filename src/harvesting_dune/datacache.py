@@ -1,5 +1,4 @@
-# Data cache: the guild server's datasets as last downloaded, with their ETags, under data\datasets\.
-"""This module is the only writer of data\\datasets\\ (index.json plus one <name>.json per dataset).
+"""This module is the only writer of data\\datasets\\ (the guild server's datasets as last downloaded: index.json plus one <name>.json per dataset).
 
 The index keeps each dataset's ETag, so the next check sends `If-None-Match` and an unchanged dataset
 costs nothing, and when the key was last accepted (`checkedAt`, with the key id it belongs to), so the

@@ -202,6 +202,47 @@ def test_settings_page_lists_the_routes_and_the_route_you_are_on(tmp_path):
     assert log["old"] == ""  # an older detector without the keys: nothing, and no error
 
 
+def _coil(det: Detector, *rows) -> Detector:
+    det.items.ingest({"materials": [{"id": "coil", "name": "Heating Coil ", "categories": ["items/misc/components"],
+                                     "drops": [["survival_1", *r] for r in rows]}]})
+    det.ui("resource", "item:coil")
+    return det
+
+
+COIL_ROWS = ([0, 0, 0, "Fallen Shipwreck", 1, 1, 1],  # a downed ship: no fixed place
+             [100_000, 0, 500, "Basic Container", 1, 2, 4], [110_000, 0, 500, "Rare Container", 1, 2, 4],  # one site
+             [300_000, 0, 0, "Basic Container", 1, 2, 4],
+             [-200_000, 0, 0, "Basic Container", 0.1, 1, 1])  # worth too little to visit
+
+
+def test_an_item_without_a_route_gets_an_auto_route_through_its_best_sites(tmp_path):
+    det = _coil(Detector(None, data_dir=tmp_path, min_rescore_s=0), *COIL_ROWS)
+    session(det, "survival_1", seed=1)
+    det.on_shipwrecks({"map": "survival_1", "wrecks": [["Wreck of the Leto", 300_100, 0, 0]]})
+    pose(det, 310_000, 0, t=1)
+    [row] = det.farm_rows()
+    assert row["id"] == "auto-coil" and row["name"] == "Heating Coil (auto route)" and row["here"]
+    assert (row["sites"], row["chests"], row["note"]) == (2, 3, "auto: from the item data")
+    assert det.ui("route_start", "auto-coil") is not False
+    run = det.farm
+    assert [run.route.sites[i].name for i in run.site_order] == ["Wreck of the Leto", "Containers"]  # nearest first
+    pose(det, 300_300, 0, t=2)  # 3 m from its only chest
+    emptied(det, run.stops[run.next_index], 3)
+    pose(det, 300_300, 0, t=4)
+    assert run.site.name == "Containers" and {(s.x, s.y) for s in run.resolve(run.site)} == {(100_000, 0), (110_000, 0)}
+
+
+def test_a_researched_route_on_your_map_comes_before_an_auto_route(tmp_path):
+    det = datasets(Detector(None, data_dir=tmp_path, min_rescore_s=0))
+    det.items.ingest({"materials": [{"id": SLAG, "name": "Irradiated Slag", "categories": ["items/misc/components"],
+                                     "drops": [["survival_1", -304404, 172767, 4651, "Rare Container", 1, 1, 11]]}]})
+    det.ui("resource", "item:" + SLAG)
+    session(det, "survival_1", seed=1)
+    pose(det, -300000, 160000, t=1)
+    assert det.farm_rows() and not any(r["id"].startswith("auto-") for r in det.farm_rows())
+    assert det.ui("route_start", "auto-" + SLAG) is False
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_card_agrees_with_the_routes_and_worlds_have_readable_names(tmp_path):
     """No drop rows for the item on this map (index not built yet), but a farm route here: the card says so."""

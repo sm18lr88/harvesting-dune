@@ -1,4 +1,3 @@
-# Hotkeys: global Ctrl+Alt shortcuts delivered into the event loop.
 """Global hotkeys (Win32 RegisterHotKey) delivered into the asyncio loop.
 
 Ctrl+Alt+Right / Left : next / previous resource

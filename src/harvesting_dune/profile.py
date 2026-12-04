@@ -1,5 +1,4 @@
-# Profile: the character profile shared with the guild, reduced from the companion's own topics.
-"""Only what the companion already shows on its own pages, cut down the way its pages cut it
+"""The character profile shared with the guild: only what the companion already shows on its own pages, cut down the way its pages cut it
 (the skills page's reduction of dune.skillProgress, for instance). Never currencies (Solari), session
 history, base ids or anything from dune.bases: those topics are not read here and the session part
 copies named fields only.

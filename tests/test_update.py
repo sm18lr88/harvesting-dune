@@ -1,5 +1,5 @@
-# Update: scripts/update.ps1 under Windows PowerShell 5.1, against a local release server and a fake install folder.
-"""Never installs for real: the release's install.ps1 and the install folder's own install.ps1 are stubs that
+"""Tests scripts/update.ps1 under Windows PowerShell 5.1, against a local release server and a fake install folder.
+Never installs for real: the release's install.ps1 and the install folder's own install.ps1 are stubs that
 only record their arguments, and the game process is a stub. The functions come from the script's AST, as in
 test_watcher.py, so the script's mutex and log rotation stay out of the way."""
 

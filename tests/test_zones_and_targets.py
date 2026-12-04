@@ -6,6 +6,7 @@ import math
 from helpers import CELL_CM, actors, mountain, ore, pose, session, spice
 
 from harvesting_dune.app import Detector
+from harvesting_dune.outputs import ALT_STYLE
 from harvesting_dune.feed import BusMessage
 from harvesting_dune.zones import cell_name, is_pvp, row_of
 
@@ -98,6 +99,86 @@ def test_buried_treasure_is_hidden_on_the_minimap_unless_ticked(tmp_path):
     assert Detector(None, data_dir=tmp_path).minimap_extras == {"buried_treasure"}
     det.ui("minimap_extra", "buried_treasure")
     assert "BuriedTreasure" in det.minimap_filter()[0]
+
+
+def _polar_node(id_, actor_type, marker, item, x, y):  # as the companion sent them on polarcap_1, 2026-12-01
+    return {"id": id_, "actorType": actor_type, "markerType": marker, "resourceItemId": item,
+            "spriteKey": marker.lower(), "x": x, "y": y, "z": 0.0, "reportable": True}
+
+
+def test_polar_sink_ice_plastic_and_chromium_are_targets():
+    det = Detector(None, min_rescore_s=0)
+    det.ui("vehicle", "ornithopter")  # flies: no terrain needed
+    session(det, "polarcap_1")
+    pose(det, 0, 0, t=1)
+    actors(det, *[_polar_node(f"p{i}", "BP_SalvagedPlastic_A_Spawner_C", "SalvagedPlastic", "salvagedplastic", 30_000 + 300 * i, 0)
+                  for i in range(5)],
+           *[_polar_node(f"c{i}", "BP_CoreFragment_A_Spawner_C", "IrradiatedParts", "chromiummass", -30_000 - 300 * i, 0)
+             for i in range(5)], t=2, world="polarcap_1")
+    det.load_scan([{"type": "BP_PoorIce_Giant_A_Spawner_C", "entity_id": "glacialice", "map_marker_id": "glacialice",
+                    "x": 300 * i, "y": 40_000, "z": 0} for i in range(5)], 200, 2)
+    for key, x, y in (("plastic", 30_000, 0), ("chromium", -30_000, 0), ("ice", 0, 40_000)):
+        det.ui("resource", key)
+        det.compute(3)
+        dest = det.page_state()["dest"]
+        assert dest and math.hypot(dest["x"] - x, dest["y"] - y) < 2_000, (key, dest)
+
+
+def _rgb(color):
+    return [int(v) for v in color[color.index("(") + 1:].split(",")[:3]]
+
+
+def _ery(x, y, z, n=5):
+    return [{"type": "BP_Erythrite_A_Spawner_C", "map_marker_id": "erythriteore", "x": x + 300 * i, "y": y, "z": z}
+            for i in range(n)]
+
+
+def test_areas_in_caves_or_up_cliffs_get_a_depth_hue_from_the_ground_around_them(tmp_path):
+    # live 2026-12-01: Polar Sink erythrite areas 61 m under the ground; a surface patch in a dip sat 14 m under it
+    det = Detector(None, data_dir=tmp_path, min_rescore_s=0)
+    det.ui("vehicle", "ornithopter")  # flies: no terrain needed to reach them
+    session(det, "polarcap_1")
+    det.ui("minimap_toggle", "erythrite")
+    det.grid.add_height_samples([(x * 5_000.0, y * 5_000.0, 1_000.0) for x in range(-40, 41, 4) for y in range(-40, 41, 4)])
+    det.load_scan(_ery(20_000, 0, -5_000, n=8) + _ery(-60_000, 0, 5_000) + _ery(0, 90_000, -400), 200, 1)
+    pose(det, 0, 0, z=1_000, t=2)
+    det.compute(3)
+    state = det.page_state()
+    [ring] = [a for a in state["alternatives"] if a["kind"] == "depth"]
+    r, g, b = _rgb(ring["color"])
+    assert ring["ring"] and math.hypot(ring["x"] - state["dest"]["x"], ring["y"] - state["dest"]["y"]) < 1 and b > r and b > g  # 60 m down
+    lines = {round(a["x"], -4): a["color"] for a in state["alternatives"] if a["kind"] != "depth"}
+    r, g, b = _rgb(lines[-60_000])
+    assert r > g > b  # 40 m up a cliff: amber
+    assert lines[0] == ALT_STYLE["small"]["color"]  # 14 m below the ground: a dip, not a cave
+    unknown = Detector(None, min_rescore_s=0)  # no ground known there (only where you stand, 3 km off): no hue
+    unknown.ui("vehicle", "ornithopter")
+    session(unknown, "polarcap_1")
+    unknown.ui("minimap_toggle", "erythrite")
+    unknown.load_scan(_ery(300_000, 0, -5_000, n=8), 200, 1)
+    pose(unknown, 0, 0, z=1_000, t=2)
+    unknown.compute(3)
+    assert not [a for a in unknown.page_state()["alternatives"] if a["kind"] == "depth"]
+
+
+def test_ore_in_a_cave_under_you_says_so_when_you_are_near_and_on_the_ground():
+    # live 2026-12-01: Polar Sink erythrite 17 to 70 m under the plain the line ended on, nothing to see there
+    det = Detector(None, min_rescore_s=0)
+    session(det, "polarcap_1")
+    det.ui("resource", "erythrite")
+    det.load_scan([{"type": "BP_Erythrite_A_Spawner_C", "map_marker_id": "erythriteore", "x": 20_000 + 300 * i, "y": 0,
+                    "z": -4_000} for i in range(4)], 200, 1)
+    pose(det, 0, 0, z=1_000, t=2)  # on the plain, 200 m away
+    det.compute(3)
+    assert det.badge(now=0).endswith(" · 50 m below") and det.snapshot()["targetLevel"] == "50 m below"
+    assert det.page_state()["dest"]["title"].endswith(" · 50 m below you")
+    pose(det, -300_000, 0, z=1_000, t=4)  # 3 km away: your height says nothing about theirs
+    det.compute(5)
+    assert "below" not in det.badge(now=0)
+    pose(det, 0, 0, z=15_000, t=6)
+    det.vehicles.current = "ornithopter"  # flying over them: everything is below you
+    det.compute(7)
+    assert "below" not in det.badge(now=0) and det.snapshot()["targetLevel"] == ""
 
 
 def test_pvp_only_never_targets_pve_and_still_reaches_far_pvp_rows():

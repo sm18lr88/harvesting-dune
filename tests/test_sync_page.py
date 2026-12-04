@@ -113,7 +113,7 @@ def test_guild_section_shows_status_roster_and_finds_from_a_real_snapshot(tmp_pa
       page.render(SNAP);
       log.sum = el("sum-guild").textContent; log.status = el("gStatus").textContent;
       log.members = el("gMembers").innerHTML; log.finds = el("gSightings").innerHTML;
-      log.pause = el("gPause").checked; log.positions = el("gPos").checked;
+      log.sync = el("gSync").checked; log.positions = el("gPos").checked;
       log.formHidden = el("gKeyForm").hidden; log.savedHidden = el("gKeySaved").hidden;
     """)
     assert "2 online" in log["sum"] and "4 shared" in log["sum"]
@@ -124,7 +124,7 @@ def test_guild_section_shows_status_roster_and_finds_from_a_real_snapshot(tmp_pa
     assert "(you)" in log["members"] and 'data-gmember="1001"' not in log["members"]  # you are never drawn
     assert "fresh" in log["finds"] and "old" in log["finds"] and "Downed ship" in log["finds"] and "Leto Test" in log["finds"]
     assert '<td>Iron Ore · live</td><td class="nw">15 min</td>' in log["finds"]  # its age against the 30 min respawn
-    assert log["pause"] is False and log["positions"] is True
+    assert log["sync"] is True and log["positions"] is True  # "Guild sync on" is ticked while syncing
     assert log["formHidden"] is True and log["savedHidden"] is False  # a saved key shows only as "key saved"
 
 
@@ -134,6 +134,18 @@ def test_a_rejected_key_is_said_in_plain_words(tmp_path):
       log.status = el("gStatus").textContent; log.sum = el("sum-guild").textContent;
     """)
     assert "rejected" in log["status"] and "rejected" in log["sum"]
+
+
+def test_guild_sync_is_one_positive_switch_over_the_pause_action(tmp_path):
+    log = run(snapshot(tmp_path), """
+      page.render({ ...SNAP, peers: { ...SNAP.peers, enabled: false } }); log.off = el("gSync").checked;
+      page.render(SNAP); log.on = el("gSync").checked;
+      el("gSync").onchange(); await tick(); await tick();
+      log.urls = calls.map((c) => c.url); log.said = el("fb-sync").textContent;
+    """)
+    assert log["off"] is False and log["on"] is True  # ticked = syncing, never the other way round
+    assert "/control?action=sync_pause" in log["urls"]  # the detector's action is unchanged
+    assert log["said"]  # the answer stands next to the switch
 
 
 def test_an_older_detector_without_peers_still_renders(tmp_path):
@@ -281,6 +293,7 @@ CHAR_STEPS = """
     const id = /id=(\\d+)/.exec(url);
     return id ? new Response(JSON.stringify(id[1] === "1002" ? CHANI : MINE), { status: 200 }) : new Response(null, { status: 204 });
   };
+  location.hash = "#characters"; window.onhashchange();  // the Characters view is open
   page.render(SNAP); await tick(); await tick();
   log.mine = el("cDetail").innerHTML;
   docListeners.click.forEach((fn) => fn({ target: { closest: () => ({ dataset: { char: "1002" } }) } }));
@@ -368,9 +381,57 @@ def test_a_setting_the_detector_refuses_says_why_instead_of_reload_the_page(tmp_
       globalThis.fetch = async (url) => { calls.push({ url }); return new Response(null, { status: 400 }); };
       page.render(SNAP);
       el("base").onclick(); await tick(); await tick();
-      log.saved = el("saved").textContent;
+      log.saved = el("fb-base").textContent;
+      log.elsewhere = ["fb-block", "fb-veh", "fb-find", "fb-pvp"].map((id) => el(id).textContent).join("");
     """)
     assert log["saved"].startswith("Not applied") and "Reload" not in log["saved"] and "Ctrl+F5" not in log["saved"]
+    assert log["elsewhere"] == ""  # the answer stands next to the button that asked, nowhere else
+
+
+def test_the_page_says_whether_a_base_is_set(tmp_path):
+    det = Detector(None, data_dir=tmp_path, min_rescore_s=0)
+    session(det, DD)
+    pose(det, 0, 0, t=1)
+    none = run(det.snapshot(), 'page.render(SNAP); log.base = el("baseNote").textContent;')
+    assert det.ui("base")
+    pose(det, 30_000, 40_000, t=2)  # 500 m from the base
+    there = run(det.snapshot(), 'page.render(SNAP); log.base = el("baseNote").textContent;')
+    assert "500 m" in there["base"] and "500 m" not in none["base"]  # set, and how far away it is
+
+
+def test_minimap_tick_boxes_show_only_while_lines_are_off(tmp_path):
+    """With lines on the minimap is the target alone: tick boxes there would be a second way to pick a target."""
+    det = Detector(None, data_dir=tmp_path, min_rescore_s=0)
+    steps = 'page.render(SNAP); log.hidden = el("mm").hidden; log.boxes = el("mm").innerHTML;'
+    on = run(det.snapshot(), steps)
+    det.minimap_hidden -= {"iron"}  # as an old settings file leaves it: lines on, two resources shown
+    assert det.lines_enabled and not det.lines_active
+    waiting = run(det.snapshot(), steps)
+    assert det.ui("lines")
+    off = run(det.snapshot(), steps)
+    assert (on["hidden"], waiting["hidden"], off["hidden"]) == (True, True, False)
+    assert 'data-mm="spice" checked' in off["boxes"] and 'data-mm="iron" checked' in off["boxes"]
+    assert 'data-mm="copper"' in off["boxes"] and 'data-mm="copper" checked' not in off["boxes"]
+
+
+def test_the_vehicle_and_row_pickers_offer_what_the_detector_sends(tmp_path):
+    det = Detector(None, data_dir=tmp_path, min_rescore_s=0)
+    assert det.ui("vehicle", "sandbike") and det.ui("pve_row", "C") and det.ui("lines_row", "E")
+    snap = det.snapshot()
+    assert snap["vehicleChoices"] == ["auto", "sandcrawler", "buggy", "sandbike", "ornithopter"]
+    assert snap["zones"]["rows"] == list("ABCDEFGHI")
+    log = run(snap, """
+      page.render(SNAP);
+      log.veh = el("veh").innerHTML; log.pve = el("pveRow").innerHTML; log.lines = el("linesRow").innerHTML;
+      log.chosen = [el("veh").value, el("pveRow").value, el("linesRow").value];
+      const old = { ...SNAP, zones: { ...SNAP.zones } }; delete old.vehicleChoices; delete old.zones.rows;
+      page.render(old); log.old = el("veh").innerHTML;
+    """)
+    assert log["veh"] == "".join(f"<option>{v}</option>" for v in snap["vehicleChoices"])
+    assert log["pve"] == "".join(f"<option>{r}</option>" for r in "ABCDEFGHI")
+    assert [f'<option value="{r}">' in log["lines"] for r in "ABCDEFGHI"] == [True] * 9
+    assert log["chosen"] == ["sandbike", "C", "E"]
+    assert log["old"] == "<option>auto</option><option>sandbike</option>"  # an older detector: the page offers what it knows
 
 
 def test_a_finished_crawl_that_found_nothing_is_not_shown_as_building(tmp_path):
@@ -414,6 +475,7 @@ def test_a_profile_update_keeps_the_caret_in_the_schematic_search(tmp_path):
         q.focus = () => { document.activeElement = q; }; q.setSelectionRange = (a, b) => { q.caret = [a, b]; }; };
       let html = "", rebuilt = 0;
       Object.defineProperty(el("cDetail"), "innerHTML", { get: () => html, set: (v) => { html = v; rebuilt++; fresh(); document.activeElement = null; } });
+      location.hash = "#characters"; window.onhashchange();  // the Characters view is open
       page.render(SNAP); await tick(); await tick();
       docListeners.click.forEach((fn) => fn({ target: { closest: (s) => s.includes("tr[data-char]") ? { dataset: { char: "1002" } } : null } }));
       await tick(); await tick();
@@ -425,6 +487,31 @@ def test_a_profile_update_keeps_the_caret_in_the_schematic_search(tmp_path):
     """.replace("D1", json.dumps(d1)).replace("D2", json.dumps(d2)).replace("SNAP2", json.dumps(snap2)))
     assert log["rebuilt"] == 1  # the new profile is shown
     assert log["focused"] is True and log["value"] == "regis" and log["caret"] == [3, 3]
+
+
+SETTINGS = ("target-search", "vehicle", "base", "block", "toggle", "lines", "max_km", "lines_row", "minimap_toggle",
+            "minimap_extra", "pvp_only", "pve_row", "pvp_yield", "sync_key", "sync_pause", "sync_positions",
+            "share_character", "share_session", "sync_member", "object_pin", "pin_label", "route")
+
+
+def test_every_setting_has_exactly_one_control_on_the_page():
+    html = resources.files("harvesting_dune").joinpath("viewer.html").read_text("utf8")
+    assert {v: html.count(f'data-setting="{v}"') for v in SETTINGS} == dict.fromkeys(SETTINGS, 1)
+    assert html.count("data-setting=") == len(SETTINGS)  # no control outside the list
+
+
+def test_the_page_opens_on_the_dashboard_without_a_hash(tmp_path):
+    views = ["v-dashboard", "v-find", "v-around", "v-guild", "v-settings", "sec-chars", "sec-diag"]
+    log = run(snapshot(tmp_path), """
+      const shown = () => VIEWS.filter((id) => el(id).className === "view on");
+      page.render(SNAP); log.start = shown(); log.nav = el("nav-dashboard").className;
+      location.hash = "#guild"; window.onhashchange(); log.guild = shown();
+      location.hash = ""; window.onhashchange(); log.empty = shown();
+      location.hash = "#nonsense"; window.onhashchange(); log.unknown = shown();
+    """.replace("VIEWS", json.dumps(views)))
+    assert log["start"] == ["v-dashboard"] and log["nav"] == "on"
+    assert log["guild"] == ["v-guild"]
+    assert log["empty"] == ["v-dashboard"] and log["unknown"] == ["v-dashboard"]
 
 
 def test_gaming_tools_vendor_price_and_stock_are_escaped(tmp_path):
@@ -442,6 +529,28 @@ def test_gaming_tools_vendor_price_and_stock_are_escaped(tmp_path):
     """)
     assert "&lt;img src=x&gt; Solari" in log["info"] and "&lt;b&gt;9&lt;/b&gt; in stock" in log["info"]
     assert "<img" not in log["info"] and "<b>" not in log["info"]
+
+
+def test_a_cage_far_below_you_is_said_by_the_best_place_and_in_its_row(tmp_path):
+    """Cages sit in caves and interiors too: right on the map, yet nothing to see where the line ends."""
+    det = Detector(None, data_dir=tmp_path, min_rescore_s=0)
+    session(det, "survival_1")
+    det.ui("resource", "cages")
+    pose(det, 10, 0, z=0, t=1)
+    cave = {"id": "r1", "actorType": "BP_TemporaryLootContainer_RareContainer_C", "markerType": "LootContainer",
+            "spriteKey": "lootcontainer", "x": 1_200, "y": 0, "z": -3200}
+    det.handle(BusMessage("delta", "dune.map.actors", {"worldId": "survival_1", "coriolisWorldSeed": 7, "actors": [cave]}), 2)
+    det.compute(3)
+    snap = det.snapshot()
+    assert snap["targetLevel"] == "32 m below"
+    log = run(snap, """
+      page.render(SNAP);
+      log.facts = el("tFacts").innerHTML; log.cages = el("cages").innerHTML;
+      page.render({ ...SNAP, targetLevel: "" }); log.level = el("tFacts").innerHTML;
+    """)
+    assert f"{snap['areas'][0]['distance_m']} m" in log["facts"] and snap["targetLevel"] in log["facts"]
+    assert "32 m below" in log["cages"]  # listed with its height even before the loot list is there
+    assert "below" not in log["level"]  # near your height: no extra line
 
 
 def test_gaming_tools_cage_drop_amounts_are_escaped(tmp_path):
@@ -486,8 +595,8 @@ SNAPSHOT_KEYS = (
     "peers.objects.pending", "peers.objects.where", "peers.positions", "peers.server", "peers.sightings", "peers.syncError",
     "planVehicle", "pose", "pose.x", "pose.y", "pose.z", "problems", "problems.count", "problems.items", "resource",
     "resources", "resources[]", "resources[][]", "scanRows", "scanStatus", "scoreMs", "ships", "shipsReported", "shipwrecks",
-    "stale", "status", "tracked", "vehicle", "vehicleOverride", "viewers", "world", "worldName", "zones", "zones.here",
-    "zones.lastPveRow", "zones.linesFromRow", "zones.pvpOnly", "zones.pvpYield",
+    "stale", "status", "targetLevel", "tracked", "vehicle", "vehicleChoices", "vehicleChoices[]", "vehicleOverride", "viewers", "world", "worldName",
+    "zones", "zones.here", "zones.lastPveRow", "zones.linesFromRow", "zones.pvpOnly", "zones.pvpYield", "zones.rows", "zones.rows[]",
 )
 PAGE_STATE_KEYS = (
     "alternatives", "alternatives[]", "alternatives[].color", "alternatives[].kind", "alternatives[].size",

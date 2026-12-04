@@ -11,4 +11,6 @@ data-run.out
 data-run.prev.log
 *.tmp
 dist/
+ci/jenkins/.secrets/
+ci/jenkins/.env
 data.bak-*/

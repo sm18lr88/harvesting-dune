@@ -1,5 +1,4 @@
-# Server: the localhost settings page (viewer, state, live updates, controls).
-"""Tiny localhost HTTP server: viewer page, JSON state, SSE updates, control endpoints."""
+"""Tiny localhost HTTP server for the settings page: viewer page, JSON state, SSE updates, control endpoints."""
 
 from __future__ import annotations
 

@@ -307,6 +307,32 @@ def test_settings_page_shows_only_the_key_field_and_the_reason(tmp_path):
     assert (log["gate"], log["board"], log["chars"]) == (True, False, False)
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_gate_and_the_guild_section_share_one_key_field(tmp_path):
+    from importlib import resources
+
+    assert resources.files("harvesting_dune").joinpath("viewer.html").read_text("utf8").count('<input type="password"') == 1
+    det = gated(tmp_path, Clock(), key=None)
+    log = run_page(det.snapshot(), """
+      page.render(SNAP);
+      log.form = el("gKeyForm").hidden; log.saved = el("gKeySaved").hidden; log.status = el("gStatus").textContent;
+      el("gkey").value = " " + KEY + " "; el("gSave").onclick(); await tick();
+      log.posts = calls.filter((c) => c.url === "/sync/key").map((c) => c.body);
+    """.replace("KEY", json.dumps(KEY)))
+    assert (log["form"], log["saved"], log["status"]) == (False, True, "")  # the field; why is the line under it
+    assert [json.loads(body) for body in log["posts"]] == [{"key": KEY}]  # saved the same way as in the Guild section
+    det.set_sync_key(KEY)
+    det.key_refused("invalid")
+    snap = det.snapshot()
+    log = run_page(snap, """
+      page.render(SNAP);
+      log.form = el("gKeyForm").hidden; log.saved = el("gKeySaved").hidden; log.status = el("gStatus").textContent;
+      log.why = el("gateWhy").textContent;
+    """)
+    assert (log["form"], log["saved"]) == (True, False)  # behind the gate too: "key saved" with Change and Remove
+    assert snap["gate"]["reason"] == "rejected" and log["why"] == snap["gate"]["text"] and log["status"] == ""  # one reason, said once
+
+
 def test_a_clock_stepped_back_past_the_last_check_rechecks_the_key_at_once(tmp_path):
     clock, server = Clock(), FakeServer()
     det = gated(tmp_path, clock)

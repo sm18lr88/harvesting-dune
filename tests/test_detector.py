@@ -273,6 +273,21 @@ def test_recommendation_payload_for_the_companion_map():
     assert det.badge().startswith("Iron Ore · on foot, plan buggy · best ") and det.badge().endswith(" nodes")
 
 
+def test_the_marker_and_line_lead_to_a_rock_never_to_the_empty_middle_of_an_area():
+    det = Detector(None, min_rescore_s=0)
+    session(det, "DD")
+    pose(det, 10, 0)
+    near, far = (20 * CELL_CM, -1.3 * CELL_CM), (20 * CELL_CM, 1.3 * CELL_CM)  # 130 m apart: their middle is bare ground
+    actors(det, ore(1, *near), ore(2, *far))  # live 2026-11-13: granite in Hagga Basin, the marker 66 m from either rock
+    det.ui("resource", "iron")
+    det.compute(1)
+    st = det.page_state()
+    assert "2 nodes (2 live)" in st["dest"]["detail"]  # still one area, ranked as one trip
+    assert (st["dest"]["x"], st["dest"]["y"]) in (near, far)
+    stop = st["route"]["stops"][0]
+    assert (stop["x"], stop["y"]) == (st["dest"]["x"], st["dest"]["y"])  # the line ends at the marker
+
+
 def test_single_target_still_gets_a_route_line_for_direction():
     det = Detector(None, min_rescore_s=0)
     session(det, "DD")

@@ -1,5 +1,4 @@
-# File utilities: crash-safe JSON writes and checked JSON reads.
-"""Crash-safe JSON files.
+"""Crash-safe JSON writes and checked JSON reads.
 
 The detector is stopped with a hard kill when the companion closes (or when Windows shuts
 down), so a plain write_text can leave a half-written file that the next start ignores:

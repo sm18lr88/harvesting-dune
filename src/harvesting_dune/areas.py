@@ -1,4 +1,3 @@
-# Areas: clusters candidate nodes into areas and ranks them for a vehicle and a mining session.
 """Best harvesting areas for a chosen resource and vehicle.
 
 1. Collect candidate nodes of the resource: live actors (certain) and scan-database rows

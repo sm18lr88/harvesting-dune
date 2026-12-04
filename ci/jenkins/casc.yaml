@@ -1,0 +1,43 @@
+# Jenkins configuration as code. ${admin_password} and ${github_token} come from the Docker
+# secrets in /run/secrets, ${AGENT_ROOT} from the environment. Changes made in the web UI are
+# replaced by this file whenever the container restarts.
+jenkins:
+  systemMessage: "harvesting-dune builds. Configured in ci/jenkins/casc.yaml; edits made here do not last."
+  numExecutors: 0  # nothing builds inside the container
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: "${admin_password}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  nodes:
+    - permanent:
+        name: windows
+        labelString: windows
+        numExecutors: 1
+        remoteFS: "${AGENT_ROOT}"
+        launcher:
+          inbound:
+            webSocket: true
+        retentionStrategy: always
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: github
+              description: GitHub token for sm18lr88/harvesting-dune
+              username: x-access-token
+              password: "${github_token}"
+
+unclassified:
+  location:
+    url: http://localhost:8080/
+
+jobs:
+  - file: /casc/jobs.groovy

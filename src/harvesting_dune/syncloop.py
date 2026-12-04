@@ -1,5 +1,5 @@
-# Sync loop: when the guild link talks to the server (adaptive cadence, wake-ups, backoff, profiles).
-"""Runner starts `poll` as the "guild sync" loop. The loop wakes every TICK_S, asks whether a sync
+"""Runner starts `poll` as the "guild sync" loop, which decides when the guild link talks to the
+server (adaptive cadence, wake-ups, backoff, profiles). The loop wakes every TICK_S, asks whether a sync
 is due, and only then makes a request (docs/SYNC-PROTOCOL.md "Client"):
 
     FAST_S   in a world and moved more than 100 m since the last sync, or finds still queued

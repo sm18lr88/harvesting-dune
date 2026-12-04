@@ -1,5 +1,4 @@
-# Loot: rare-cage loot tables from gaming.tools item data, cached in data\loot-rare.json.
-"""Loot tables for the rare and ultra-rare cages around you.
+"""Loot tables for the rare and ultra-rare cages around you, cached in data\\loot-rare.json.
 
 gaming.tools' item database lists, per item, every container *location* that can drop it
 (map, x/y/z, chance, quantity). `loot_crawl.js` inverts that inside a companion page into a
@@ -24,13 +23,21 @@ from .fsutil import parse_json, try_write_json
 
 log = logging.getLogger(__name__)
 
-CRAWL_SCRIPT = resources.files(__package__).joinpath("loot_crawl.js").read_text("utf8")
+_CRAWL = resources.files(__package__).joinpath("loot_crawl.js").read_text("utf8")
+CRAWL_SCRIPT = f"({_CRAWL})(false)"
+CHECK_SCRIPT = f"({_CRAWL})(true)"  # only the item list's fingerprint: one small fetch
 MAX_AGE_S = 7 * 24 * 3600
+CHECK_S = 24 * 3600  # a fresh index still asks this often whether the item list changed (patches, expansions)
 AHEAD_S = 300.0  # a build stamped further ahead came from a fast PC clock: it would never age
-CACHE_VERSION = 3  # bump when the crawl output changes shape; a stale cache is rebuilt (3: schematics, Small Ultra Rare)
+CACHE_VERSION = 5  # bump when the crawl output changes; a stale cache is rebuilt (3: schematics, Small Ultra Rare; 4: gear; 5: items nothing drops)
 MATCH_CM = 200.0  # live cages sit exactly on their database location (measured: 0.0 m)
 CAGE_KINDS = {"UltraRareContainer": "Ultra Rare", "RareContainer": "Rare"}
 RARITY_RANK = {"Common": 0, "Uncommon": 1, "Rare": 2, "Epic": 3, "Legendary": 4, "Unique": 5}
+
+
+def _fingerprint(data: dict) -> str | None:
+    fp = data.get("fingerprint")
+    return fp if isinstance(fp, str) else None  # an index from before fingerprints: the first check rebuilds it
 
 
 def cage_kind(actor_type: str | None) -> str | None:
@@ -98,11 +105,16 @@ class LootIndex:
         self._grid: dict[tuple[str, int, int], list[Cage]] = {}
         self._maps: set[str] = set()
         self.version: int | None = None
+        self.fingerprint: str | None = None  # of gaming.tools' item list at the crawl (loot_crawl.js)
+        self.checked_at: float | None = None  # monotonic time of this run's last crawl or fingerprint check
         self.load()
 
     @property
     def stale(self) -> bool:
         return self.built is None or self.version != CACHE_VERSION or not -AHEAD_S <= time.time() - self.built <= MAX_AGE_S
+
+    def check_due(self, now: float) -> bool:
+        return self.checked_at is None or now - self.checked_at >= CHECK_S
 
     def load(self) -> None:
         if not self.path or not self.path.exists():
@@ -111,6 +123,7 @@ class LootIndex:
             data = parse_json(self.path.read_text("utf8"))
             self._set(data["built"] / 1000, [Cage(**c) for c in data["cages"]])
             self.version = data.get("version")
+            self.fingerprint = _fingerprint(data)
         except (OSError, ValueError, KeyError, TypeError):
             log.warning("ignoring unreadable %s", self.path)
 
@@ -125,8 +138,8 @@ class LootIndex:
             and all(isinstance(c.get(k), (int, float)) and math.isfinite(c[k]) for k in ("x", "y", "z"))
         ]
         self._set(data.get("built", time.time() * 1000) / 1000, cages)
-        self.version = CACHE_VERSION
-        try_write_json(self.path, {"version": CACHE_VERSION, "built": self.built * 1000,
+        self.version, self.fingerprint = CACHE_VERSION, _fingerprint(data)
+        try_write_json(self.path, {"version": CACHE_VERSION, "built": self.built * 1000, "fingerprint": self.fingerprint,
                                    "cages": [dataclasses.asdict(c) for c in cages]}, "loot index")
         return len(cages)
 

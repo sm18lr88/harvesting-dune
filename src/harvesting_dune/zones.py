@@ -1,4 +1,3 @@
-# Zones: the map grid (fitted from the companion's markers) and Deep Desert PvE/PvP rows.
 """Map grid cells (A1..I9) and Deep Desert PvE / PvP rows.
 
 The Deep Desert is a 9 x 9 grid, rows A (south, bottom of the map) to I (north). Since

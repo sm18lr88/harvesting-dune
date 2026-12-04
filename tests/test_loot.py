@@ -10,7 +10,7 @@ from harvesting_dune import runner
 from harvesting_dune.app import Detector
 from harvesting_dune.feed import BusMessage
 from harvesting_dune.itemsources import ItemSources
-from harvesting_dune.loot import MAX_AGE_S, LootIndex, _combine, cage_kind
+from harvesting_dune.loot import CHECK_SCRIPT, MAX_AGE_S, LootIndex, _combine, cage_kind
 
 CRAWL = {
     "built": 1_790_000_000_000,
@@ -115,6 +115,22 @@ def test_cages_are_a_resource_with_lines_to_every_cage_and_skip_looted_ones():
     assert round(det.page_state()["dest"]["x"]) != 30_000
 
 
+def test_the_badge_says_when_the_cage_is_far_below_you():
+    det = Detector(None, min_rescore_s=0)
+    session(det, "survival_1")
+    det.ui("resource", "cages")
+    pose(det, 10, 0, z=0, t=1)
+    cave = {**_cage("r1", 1_200, 0, "RareContainer"), "z": -3200}  # live 2026-11-13: 32 m under the Sheol
+    det.handle(BusMessage("delta", "dune.map.actors", {"worldId": "survival_1", "coriolisWorldSeed": 7, "actors": [cave]}), 2)
+    det.compute(3)
+    assert det.badge(now=0).endswith(" · 32 m below")
+    assert det.page_state()["dest"]["title"].endswith(" · 32 m below you")  # the map marker says it too
+    level = {**cave, "z": -500}  # a few metres: just the ground, no note
+    det.handle(BusMessage("delta", "dune.map.actors", {"worldId": "survival_1", "coriolisWorldSeed": 7, "actors": [level]}), 4)
+    det.compute(5)
+    assert "below" not in det.badge(now=0) and "below" not in det.page_state()["dest"]["title"]
+
+
 def test_cages_ignore_scan_database_rows():
     det = Detector(None, min_rescore_s=0)
     session(det, "survival_1")
@@ -125,6 +141,26 @@ def test_cages_ignore_scan_database_rows():
     assert det.page_state()["dest"] is None
 
 
+def _run_loot_loop(det, page, monkeypatch, budget_s=600) -> None:
+    """refresh_loot_index for `budget_s` of its own waits, counted instead of spent."""
+    class Hub:
+        primary, on_attach, pages = page, [], {}
+
+    waited, real_sleep = [0.0], asyncio.sleep
+
+    async def sleep(s):
+        waited[0] += s
+        if waited[0] > budget_s:
+            raise asyncio.CancelledError
+        await real_sleep(0)
+
+    monkeypatch.setattr(runner.asyncio, "sleep", sleep)
+    try:
+        asyncio.run(runner.Runner(det, Hub()).refresh_loot_index())
+    except asyncio.CancelledError:
+        pass
+
+
 def test_a_crawl_without_materials_is_not_repeated_until_the_index_ages(tmp_path, monkeypatch):
     class Page:
         crawls = 0
@@ -133,24 +169,59 @@ def test_a_crawl_without_materials_is_not_repeated_until_the_index_ages(tmp_path
             Page.crawls += 1
             return json.dumps({**CRAWL, "built": int(time.time() * 1000), "items": 500, "failed": 0})  # no materials
 
-    class Hub:
-        primary, on_attach, pages = Page(), [], {}
+    det = Detector(None, data_dir=tmp_path, min_rescore_s=0)
+    _run_loot_loop(det, Page(), monkeypatch)
+    assert Page.crawls == 1 and det.items.items == {}
 
-    waited, real_sleep = [0.0], asyncio.sleep
 
-    async def sleep(s):  # the loop's own waits, counted instead of spent
-        waited[0] += s
-        if waited[0] > 600:
-            raise asyncio.CancelledError
-        await real_sleep(0)
+@pytest.mark.parametrize("found, crawls", [("old", 0), ("new", 1)])
+def test_a_fresh_index_is_rebuilt_at_once_when_the_item_list_changed(tmp_path, monkeypatch, found, crawls):
+    class Page:
+        checks = crawled = 0
+
+        async def evaluate(self, expr, await_promise=False, timeout=15):
+            if expr == CHECK_SCRIPT:
+                Page.checks += 1
+                return json.dumps({"fingerprint": found})
+            Page.crawled += 1
+            return json.dumps({**CRAWL, "built": int(time.time() * 1000), "fingerprint": found})
 
     det = Detector(None, data_dir=tmp_path, min_rescore_s=0)
-    monkeypatch.setattr(runner.asyncio, "sleep", sleep)
-    try:
-        asyncio.run(runner.Runner(det, Hub()).refresh_loot_index())
-    except asyncio.CancelledError:
-        pass
-    assert Page.crawls == 1 and det.items.items == {}
+    det.loot.ingest_crawl(json.dumps({**CRAWL, "built": int(time.time() * 1000), "fingerprint": "old"}))
+    det.items.ingest({"built": time.time() * 1000})
+    _run_loot_loop(det, Page(), monkeypatch)
+    assert (Page.checks, Page.crawled) == (1, crawls)  # one check a day, none right after a crawl
+    assert LootIndex(tmp_path).fingerprint == found
+
+
+def test_a_failed_check_or_a_failed_crawl_after_a_change_is_retried_in_ten_minutes(tmp_path, monkeypatch):
+    class Page:
+        checks = crawled = 0
+
+        async def evaluate(self, expr, await_promise=False, timeout=15):
+            if expr == CHECK_SCRIPT:
+                Page.checks += 1
+                return json.dumps({} if Page.checks == 1 else {"fingerprint": "new"})  # first answer: garbage
+            Page.crawled += 1
+            if Page.crawled == 1:
+                raise RuntimeError("CDN refused")
+            return json.dumps({**CRAWL, "built": int(time.time() * 1000), "fingerprint": "new"})
+
+    det = Detector(None, data_dir=tmp_path, min_rescore_s=0)
+    det.loot.ingest_crawl(json.dumps({**CRAWL, "built": int(time.time() * 1000), "fingerprint": "old"}))
+    det.items.ingest({"built": time.time() * 1000})
+    _run_loot_loop(det, Page(), monkeypatch, budget_s=1300)  # two 10-minute retries
+    assert (Page.checks, Page.crawled) == (3, 2) and LootIndex(tmp_path).fingerprint == "new"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_fingerprint_check_matches_the_crawl_until_the_item_list_changes():
+    from test_items import CDN_ITEMS, _run_crawl
+
+    crawled = json.loads(_run_crawl(CDN_ITEMS))["fingerprint"]
+    assert json.loads(_run_crawl(CDN_ITEMS, check=True)) == {"fingerprint": crawled}
+    polar = {**CDN_ITEMS, "polarshard": {"name": "Polar Shard", "categories": ["items/misc/rawresources"]}}
+    assert json.loads(_run_crawl(polar, check=True))["fingerprint"] != crawled
 
 
 def test_ultra_rare_only_mode_ignores_rare_cages():

@@ -1,7 +1,7 @@
-# Downed ships: crashed ships the game shows, remembered after they unload, until a worm takes them.
 """A downed ship is a rare, short-lived target: the game drops the hull from its list a few hundred
 metres away and reloads it under a new actor id, so it is kept here by place, and its three
-containers tell when you have emptied it.
+containers tell when you have emptied it. A crashed ship is remembered after it unloads, until a
+worm takes it.
 """
 
 from __future__ import annotations

@@ -1,5 +1,4 @@
-# Detector: the composition root that owns detector state and wires its parts together.
-"""Detector core: bus messages -> observations/terrain/vehicle -> area recommendations.
+"""Detector core, the composition root that owns the detector's state and wires its parts together: bus messages -> observations/terrain/vehicle -> area recommendations.
 
 A plain state machine (no I/O apart from its own data files); runner.py wires it to the
 companion pages, hotkeys and the settings page. Its behaviour is split by reason to change:

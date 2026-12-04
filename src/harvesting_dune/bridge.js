@@ -247,7 +247,10 @@
       if (!Array.isArray(rows)) return res;
       const kept = rows.filter((r) => !dd.stale.has(rowKey(r)) && !(dd.hideSpawnPoints && isSpawnPoint({ ...r, ...(r.metadata || {}) })));
       return new Response(JSON.stringify(kept), { status: res.status, statusText: res.statusText, headers: res.headers });
-    } catch (e) { report('scan-filter', e); return res; }
+    } catch (e) {
+      if (!e || e.name !== 'AbortError') report('scan-filter', e); // the page cancelled its own request: normal
+      return res;
+    }
   };
   dd.fetchScan = async (world, seed) => {
     const q = new URLSearchParams({ world, seed: String(seed), refresh: String(Date.now()) });
@@ -606,7 +609,7 @@
   };
 
   // Resource / vehicle picker (map window only; the minimap overlay is not interactive).
-  dd.renderPicker = (resources, vehicles, selected, vehicle, status, minimap) => {
+  dd.renderPicker = (resources, vehicles, selected, vehicle, status, minimap, settingsUrl) => {
     // only in the companion's map window (/dune), never the in-game overlay, minimap or other pages
     if (!/^\/dune\/?$/.test(location.pathname)) {
       const stray = document.getElementById('__dd_picker');
@@ -614,11 +617,13 @@
       return 'skip';
     }
     let box = document.getElementById('__dd_picker');
+    if (!box && !document.body) return 'not-ready'; // the page is still loading: the next push draws it
     if (!box) {
       dd.stats.dom++;
       box = document.createElement('div');
       box.id = '__dd_picker';
-      box.style.cssText = 'position:fixed;top:56px;right:12px;z-index:2147483647;display:flex;gap:6px;align-items:center;'
+      // bottom left: the companion's menu bar is along the top and its ads on the right
+      box.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:2147483647;display:flex;gap:6px;align-items:center;'
         + 'padding:6px 8px;border-radius:8px;background:rgba(20,17,13,.92);color:#eadfcb;font:12px system-ui,sans-serif;'
         + 'box-shadow:0 2px 10px rgba(0,0,0,.5);border:1px solid rgba(192,124,240,.5)';
       const mk = (id, onChange) => {
@@ -643,11 +648,17 @@
       mm.style.cssText = 'background:#2a241b;color:#eadfcb;border:1px solid #3a3226;border-radius:4px;padding:2px 6px;font:inherit;cursor:pointer';
       const panel = document.createElement('div');
       panel.id = '__dd_mm_panel';
-      panel.style.cssText = 'display:none;position:absolute;top:100%;right:0;margin-top:4px;padding:8px;min-width:210px;max-height:60vh;overflow:auto;'
+      panel.style.cssText = 'display:none;position:absolute;bottom:100%;left:0;margin-bottom:4px;padding:8px;min-width:210px;max-height:60vh;overflow:auto;'
         + 'background:rgba(20,17,13,.97);border:1px solid rgba(192,124,240,.5);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.6)';
       mm.onclick = () => { panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; };
+      // the detector opens the settings page in the default browser (a companion window cannot)
+      const cfg = document.createElement('button');
+      cfg.id = '__dd_settings_btn';
+      cfg.textContent = 'Settings';
+      cfg.style.cssText = mm.style.cssText;
+      cfg.onclick = () => emit({ type: 'ui', action: 'open_settings' });
       box.style.position = 'fixed';
-      box.append(label, res, veh, mm, st, panel);
+      box.append(label, res, veh, mm, cfg, st, panel);
       document.body.appendChild(box);
     }
     if (minimap) {
@@ -676,17 +687,27 @@
         panel.appendChild(note);
       }
     }
+    // opts: [[value, text], ...] or, grouped as on the settings page, [{group, options: [[value, text], ...]}, ...]
     const fill = (id, opts, value) => {
       const s = document.getElementById(id);
       const sig = JSON.stringify(opts);
       if (s.dataset.sig !== sig) {
         dd.stats.dom++;
         s.innerHTML = '';
-        for (const [v, t] of opts) { const o = document.createElement('option'); o.value = v; o.textContent = t; s.appendChild(o); }
+        const add = (parent, [v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; parent.appendChild(o); };
+        for (const entry of opts) {
+          if (Array.isArray(entry)) { add(s, entry); continue; }
+          const g = document.createElement('optgroup');
+          g.label = entry.group;
+          for (const opt of entry.options) add(g, opt);
+          s.appendChild(g);
+        }
         s.dataset.sig = sig;
       }
       s.value = value;
     };
+    document.getElementById('__dd_settings_btn').title =
+      'Open the harvesting-dune settings page in your browser' + (settingsUrl ? ' (' + settingsUrl + ')' : '');
     fill('__dd_res', resources, selected);
     fill('__dd_veh', vehicles, vehicle);
     document.getElementById('__dd_status').textContent = status || '';

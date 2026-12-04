@@ -1,4 +1,3 @@
-# Governor: keeps the detector light (priority, memory, pruning) and runs periodic upkeep.
 """Self-management of the detector's own footprint while the game runs.
 
 * Process policy (once): below-normal CPU priority, and Windows EcoQoS so the scheduler

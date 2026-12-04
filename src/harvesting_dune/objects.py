@@ -1,5 +1,6 @@
-# Objects: shared overlay objects (pins today, anything with a kind and a body tomorrow): received, aged, filtered, published.
-"""A base of peers.PeerMixin (so of app.Detector); the state lives in `PeerStore`, in memory only.
+"""Shared overlay objects (pins today, anything with a kind and a body tomorrow): received, aged, filtered and published.
+
+A base of peers.PeerMixin (so of app.Detector); the state lives in `PeerStore`, in memory only.
 
 The server keeps the envelope strict and the body opaque (docs/SYNC-PROTOCOL.md "Objects"), so a
 kind this client does not know is kept and listed but never drawn, without a warning. Rows are

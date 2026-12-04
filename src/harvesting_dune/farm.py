@@ -1,18 +1,20 @@
-# Farm: the farm route mode on the detector: actions, the companion's line and rings, and its text.
 """Farm route mode (a mixin of app.Detector; it shares the detector's state).
 
 Off by default, and a separate target like chance finds: the ranking keeps running unchanged, and
 while a route runs the companion shows the route's line and rings instead of the ranked target.
 routes.py owns the route data and the run's state; this module turns them into page marks, one line
-of text for the minimap badge and the target card, and the settings-page rows.
+of text for the minimap badge and the target card, and the settings-page rows. It also holds the
+farm actions.
 """
 
 from __future__ import annotations
 
 import logging
 import math
+from collections import Counter
 
-from .itemsources import PREFIX, item_id
+from .itemsources import PREFIX, WRECK_CM, item_id
+from .routeplan import auto_route
 from .routes import AWAY_END_S, NOTICE_S, FarmRun, Route, Site, Stop, DoneTimes
 from .zones import DEFAULT_FIT, cell_name, is_deep_desert
 
@@ -34,6 +36,7 @@ class FarmMixin:
         self.farm: FarmRun | None = None
         self.farm_done = DoneTimes(self.data_dir)
         self._farm_text: str | None = None  # the badge text last marked for a push
+        self._auto: tuple[tuple, Route | None] | None = None  # (what it was made from, the searched item's auto route)
 
     # -- actions ------------------------------------------------------------------------------------
     def farm_action(self, action: str, value: str | None) -> bool:
@@ -41,7 +44,7 @@ class FarmMixin:
         run = self.farm
         match action:
             case "route_start":
-                route = next((r for r in self.routes if r.id == value), None)
+                route = next((r for r in (*self.routes, self._auto_route()) if r and r.id == value), None)
                 if route is None:
                     return False
                 self.farm = FarmRun.start(route, self._farm_stops, self.farm_done, self._world_id(), self.store.pose)
@@ -60,6 +63,37 @@ class FarmMixin:
 
     def _world_id(self) -> str | None:
         return self.store.world[0] if self.store.world else None
+
+    def _auto_route(self) -> Route | None:
+        """The searched item's route through its best sites on this map, made from the item data, when the
+        routes dataset has none here: every item with fixed places can be farmed. A Deep Desert route
+        follows this week's layout."""
+        iid, world = item_id(self.resource_key), self._world_id()
+        if not iid or not world or any(iid in r.items and any(s.world == world for s in r.sites) for r in self.routes):
+            return None
+        layout = self._item_map()
+        rows = [r for r in self.items.sources(PREFIX + iid, layout) if not self.items.from_ships(r)]
+        made_from = (iid, world, layout, len(rows), len(self.shipwrecks.get(self.store.world, ())))
+        if self._auto is None or self._auto[0] != made_from:
+            name = str(self.items.items.get(iid, {}).get("name") or iid).strip()
+            self._auto = made_from, auto_route(iid, name, world, rows, self._auto_site_names)
+        return self._auto[1]
+
+    def _auto_site_names(self, centres: list[tuple[float, float]]) -> list[str]:
+        """The named shipwreck a site lies in, else its map sector; a name two sites share is numbered."""
+        world = self._world_id()
+        wrecks = self.shipwrecks.get(self.store.world, [])
+        fit = self.learning.grid_fit(world) or (DEFAULT_FIT if is_deep_desert(world) else None)
+        names = []
+        for x, y in centres:
+            wreck = next((w[0] for w in wrecks if math.hypot(w[1] - x, w[2] - y) <= WRECK_CM), None)
+            names.append(wreck or (f"Sector {cell_name(x, y, fit)}" if fit else "Containers"))
+        counts, seen = Counter(names), Counter()
+        for i, n in enumerate(names):
+            if counts[n] > 1:
+                seen[n] += 1
+                names[i] = f"{n}, site {seen[n]}"
+        return names
 
     def _farm_stops(self, site: Site) -> tuple[Stop, ...]:
         """A fixed site's stops, or this week's containers for a Deep Desert layout site."""
@@ -171,8 +205,8 @@ class FarmMixin:
     # -- settings page --------------------------------------------------------------------------------
     def farm_rows(self) -> list[dict]:
         """The routes for the searched item, for the "Farm route" table."""
-        iid = item_id(self.resource_key)
-        rows = [self._farm_row(r) for r in self.routes if iid in r.items]
+        iid, auto = item_id(self.resource_key), self._auto_route()
+        rows = [self._farm_row(r) for r in (*self.routes, *([auto] if auto else [])) if iid in r.items]
         return sorted(rows, key=lambda row: (row["distanceM"] is None, row["distanceM"] or 0))
 
     def _farm_row(self, r) -> dict:

@@ -1,5 +1,4 @@
-# Status page: the state shown on the settings page (http://127.0.0.1:8765) and its live updates.
-"""Settings-page output (a mixin of app.Detector; it shares the detector's state).
+"""Settings-page output at http://127.0.0.1:8765, the state and its live updates (a mixin of app.Detector; it shares the detector's state).
 
 `snapshot()` is the contract with viewer.html (GET /state and each /events message); the
 server adds "pageVersion". Keys are only ever added, so an older open tab keeps working until it
@@ -21,6 +20,8 @@ from . import logsetup
 from .catalog import GROUP_OF, GROUP_ORDER, RESOURCES
 from .loot import cage_kind
 from .store import Status
+from .vehicle import VEHICLE_CHOICES
+from .zones import ROWS
 
 RARITY = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Unique"]
 VERSION_FILE = Path(__file__).resolve().parents[2] / "version.txt"  # the release build writes it beside pyproject.toml
@@ -65,11 +66,12 @@ class StatusPageMixin:
             "vehicle": self.vehicles.current,
             "planVehicle": self.plan_vehicle,
             "vehicleOverride": self.vehicles.override,
+            "vehicleChoices": list(VEHICLE_CHOICES),  # what the override picker offers, "auto" first
             "resource": self.resource_key,
             "enabled": self.enabled,
             "maxKm": self.max_km,
             "zones": {"lastPveRow": self.last_pve_row, "linesFromRow": self.lines_from_row, "pvpYield": self.pvp_yield, "pvpOnly": self.pvp_only,
-                      "here": self.zone_of(pose.y) if pose else None},
+                      "here": self.zone_of(pose.y) if pose else None, "rows": list(ROWS)},  # rows: what the two row pickers offer
             "base": self.base,
             "pose": None if pose is None else {"x": pose.x, "y": pose.y, "z": pose.z},
             "detectionRangeM": None if rng is None else round(rng / 100),
@@ -80,6 +82,7 @@ class StatusPageMixin:
             "scoreMs": self.score_ms,
             "status": self.status_text(),
             "hotspot": self.hotspot,
+            "targetLevel": self.target_level(),
             "learned": {
                 "gridFitted": self.learning.grid_fitted(world_id),
                 "secondsPerNode": round(self.node_seconds(markers)),
@@ -90,6 +93,8 @@ class StatusPageMixin:
             "resources": [[r.key, r.name, GROUP_OF.get(r.key, "")] for r in RESOURCES],
             "groupOrder": GROUP_ORDER,
             "itemGroups": self.items.picker(self._item_map(), world_id),
+            "itemsHere": self.items.has_sources(self._item_map()),  # False: no loot on this map, all selectable
+            "resourceChoices": self.resource_choices(),  # the search dropdown, the same as the companion's picker
             "itemInfo": self.items.info(self.resource_key, self._item_map(), pose,
                                         [(s.x, s.y) for s in self.ships.active(self.clock)], self.wrecks_here(), world_id),
             "ships": self.ships.status(self.clock, pose, self.zone_of),
@@ -121,6 +126,11 @@ class StatusPageMixin:
                 for a in self.areas[:25]
             ],
         }
+
+    def target_level(self) -> str:
+        """outputs.level_note of the best place ("32 m below": it is in a cave or up a cliff); "" while nothing is ranked."""
+        top = self.top(1)
+        return self.level_note(top[0]) if top else ""
 
     def _item_map(self) -> str | None:
         """The item-source map for where you are (the matching Deep Desert layout)."""

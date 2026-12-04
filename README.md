@@ -25,8 +25,10 @@ From then on, the tool starts and stops with the companion, and it updates itsel
 ## Using it
 
 1. Start the companion. The settings page opens in your browser at http://127.0.0.1:8765.
-2. In the left column, search for what you want to farm.
+2. Open **Find a target** in the menu on the left and search for what you want to farm.
 3. Follow the cyan line on your minimap. Thinner lines lead to the next best spots.
+
+The companion's own map window also gets a small picker in its bottom left corner. It offers the same choices as the settings page, and its **Settings** button opens the settings page in your browser, so you don't have to remember the address.
 
 The badge under the minimap shows what you're searching for, the vehicle it's planning for and how far away the best area is, for example <code>Stravidium Mass &middot; thopter &middot; best 1.2 km &middot; 65 nodes &middot; hotspot H5</code>. The tool works out your vehicle from the way you move. If it gets it wrong, choose your vehicle on the settings page.
 
@@ -39,6 +41,10 @@ The badge under the minimap shows what you're searching for, the vehicle it's pl
 | `Ctrl+Alt+M` | Shows or hides the companion's minimap, whatever you're doing: on foot, in combat, in any vehicle or while building. |
 | `Ctrl+Alt+N` | Skips to the next stop on a farm route. |
 | `Ctrl+Alt+P` | Drops a guild pin with your preset label. |
+
+## What it can't do
+
+The tool only knows what the game sends to your PC, and the game only sends what's near you: about 4 km for spice and a few hundred metres for plants and ore. Further out, it falls back on the gaming.tools scan data and tells you so. It also can't tell you what's inside a loot cage before you open it, because the game decides that the moment you open it. What it can show you is the cage's loot table with the chances. Some numbers, like vehicle speeds and spice yields, start out as estimates, and the tool corrects them from your own play.
 
 ## More information
 

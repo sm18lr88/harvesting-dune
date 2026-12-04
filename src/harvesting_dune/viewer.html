@@ -7,390 +7,478 @@
 <link rel="icon" href="data:,">
 <title>Harvesting Dune</title>
 <style>
-  /* Design tokens. Every colour, size and space below comes from here.
-     Palette: the companion's warm dark sand; one accent (cyan, the colour of the route line); class
-     inks appear only as dots. Type ladder 30 / 23 / 18 / 14 / 12 (each heading step >= 1.25x). */
+  /* An instrument panel: a fixed menu of views, graphite panels with square corners, one spice-orange accent for the
+     number that matters and for "act on this", monospace tabular numerals for every distance and time. */
   :root {
     color-scheme: dark;
-    --bg: #14110d; --surface: #1c1813; --surface-2: #272019; --surface-3: #332b22;
-    --line: #3a3226; --line-strong: #4b4134;
-    --ink: #eadfcb; --ink-dim: #a3957d;
-    --accent: #4cc9f0; --accent-wash: rgba(76, 201, 240, .12); --accent-wash-2: rgba(76, 201, 240, .22);
-    --good: #5bd18b; --warn: #ffd166; --bad: #e0645a; --bad-ink: #f3a49c; --bad-wash: rgba(224, 100, 90, .12);
-    --fs-display: 1.0625rem; --fs-h1: .8125rem; --fs-h2: .75rem; --fs-body: .8125rem; --fs-small: .75rem;
-    --s1: 2px; --s2: 4px; --s3: 6px; --s4: 8px; --s5: 10px; --s6: 14px;
-    --r-sm: 0; --r-md: 0;
-    --ctl: 26px;
-    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-    --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+    --bg: #121417; --panel: #1a1d21; --panel-2: #20242a; --line: #2b3037; --line-strong: #3a4049;
+    --text: #dde0e3; --muted: #8d949c; --faint: #636a73; --accent: #e8862a; --accent-ink: #1a1208;
+    --warn: #d9b25c; --bad: #e5806f; --bad-bg: rgba(229, 128, 111, .12); --sel: #262b32;
+    --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --num: "Cascadia Mono", Consolas, "Courier New", monospace;
+    --menu-w: clamp(208px, 12.5vw, 252px); --gap: 10px;
   }
   * { box-sizing: border-box; }
-  html { scrollbar-color: var(--line-strong) var(--bg); scroll-padding-top: 36px; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-body)/1.35 var(--font); overflow-wrap: anywhere; }
-  ::selection { background: var(--accent-wash-2); color: var(--ink); }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  input, textarea { caret-color: var(--accent); }
-  h1, h2, p { margin: 0; }
-  /* names, notes and details come from the game data: an unbroken string wraps (body) instead of widening the page */
-  h1, h2, p, li, dd, .display, .sum, .pick, .count, .cols, .cage, .problems, .kv, .chip, .field > span, .note, .switch, kbd, button { min-width: 0; }
-  .data td, .data th { overflow-wrap: break-word; }  /* tables keep their columns; the wrapper scrolls */
-  .grp > summary { overflow-wrap: normal; }  /* a non-wrapping row: the class name never splits mid-word */
-  .grp .count { overflow-wrap: anywhere; }
-  h1 { font-size: var(--fs-h1); font-weight: 600; line-height: 1.2; }
-  h2 { font-size: var(--fs-body); font-weight: 600; line-height: 1.25; }
-  .display { text-transform: none; letter-spacing: 0; color: var(--ink); }
-  .help { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  p, .note { max-width: 70ch; text-wrap: pretty; }
-  .note, .meta, .help { color: var(--ink-dim); }
-  .small { font-size: var(--fs-small); }
-  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .nw { white-space: nowrap; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  kbd { font: .6875rem var(--mono); padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--ink-dim); }
-  .dot { display: inline-block; flex: none; width: 7px; height: 7px; background: var(--c, var(--ink-dim)); }
-
-  /* top bar: connection, saved feedback */
-  .top { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4);
-    min-height: 30px; padding: var(--s2) var(--s4); background: var(--surface); border-bottom: 1px solid var(--line); }
-  .brand { font-weight: 600; }
-  .conn { display: inline-flex; align-items: center; gap: var(--s2); color: var(--ink-dim); }
-  .conn .dot { --c: var(--bad); }
-  .conn.on .dot { --c: var(--good); }
-  #saved { margin-left: auto; min-height: 1.45em; }
-  #saved.good { color: var(--good); }
-  #saved.bad { color: var(--bad-ink); }
-
-  .page { padding: var(--s4); display: grid; gap: var(--s4); align-items: start; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s4); min-width: 0; }
-
-  /* problem banner */
-  .problems { background: var(--bad-wash); border-radius: var(--r-md); padding: var(--s4); display: grid; gap: var(--s2); }
-  .problems h2 { color: var(--bad-ink); }
-  .problems ul { margin: 0; padding-left: 20px; }
-  .problems .row { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; }
-  .problems textarea { width: 100%; font: var(--fs-small) var(--mono); background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: var(--s2); }
-
-  /* board: three columns that each fill top to bottom (no row shared across columns) */
-  .board { display: grid; gap: var(--s4); align-items: start; grid-template-columns: minmax(0, 1fr); }
-  .col { display: grid; gap: var(--s4); align-content: start; min-width: 0; }
-  @media (min-width: 900px) {
-    .board { grid-template-columns: minmax(250px, 330px) minmax(0, 1fr); }
-    .col-a { grid-row: span 2; } .col-c { grid-column: 2; }
-  }
-  @media (min-width: 1400px) {
-    .board { grid-template-columns: minmax(270px, 340px) minmax(0, 1.25fr) minmax(0, 1fr); }
-    .col-a { grid-row: auto; } .col-c { grid-column: auto; }
-  }
-  .find { display: grid; gap: var(--s3); min-width: 0; }
-  .browse { min-width: 0; }
-  .searchbox { position: relative; }
-  .searchbox svg { position: absolute; left: 8px; top: 50%; width: 14px; height: 14px; transform: translateY(-50%); color: var(--ink-dim); pointer-events: none; }
-  #q { width: 100%; height: 28px; padding: 0 var(--s3); font: inherit; color: var(--ink);
-    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-md); }
-  #q::placeholder { color: var(--ink-dim); }
-  #q:focus-visible { border-color: var(--accent); outline-offset: 0; }
-  .picks { display: grid; gap: var(--s1); grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); }
-  .pick { display: grid; grid-template-columns: 12px minmax(0, 1fr); column-gap: var(--s2); align-items: start; text-align: left; min-height: var(--ctl);
-    padding: var(--s2) var(--s3); background: var(--surface-2); border: 1px solid transparent; border-radius: var(--r-sm);
-    color: var(--ink); font: inherit; line-height: 1.35; cursor: pointer; transition: background-color .12s; }
-  .pick:hover { background: var(--surface-3); }
-  .pick:active { transform: translateY(1px); }
-  .pick[aria-pressed="true"] { background: var(--accent-wash); }
-  .pick[aria-pressed="true"] .pick-name { color: var(--accent); }
-  .pick svg { width: 12px; height: 12px; margin-top: 2px; color: var(--accent); visibility: hidden; }
-  .pick[aria-pressed="true"] svg { visibility: visible; }
+  html { font-size: clamp(14px, 0.5vw + 8.6px, 19px); overflow-x: clip; scrollbar-color: var(--line-strong) var(--bg); }
+  /* names and notes come from the game data: an unbroken string wraps instead of widening the page */
+  body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.4 var(--ui); overflow-wrap: anywhere; overflow-x: clip; }
   [hidden] { display: none !important; }  /* a class's own display rule must not show a hidden part */
-.pick.far:not(:hover) { color: var(--ink-dim); background: transparent; border-color: var(--line); }
-  .pick-name { font-weight: 500; overflow-wrap: anywhere; }
-  /* one row, several search modes (spice: all fields, large only, medium only) */
-  .pick.split { grid-template-columns: 12px minmax(0, 1fr) auto; cursor: default; }
-  .pick.split:active { transform: none; }
-  .pick.split[data-on="true"] { background: var(--accent-wash); }
-  .pick.split[data-on="true"] svg { visibility: visible; }
-  .pick.split[data-on="true"] .pick-name { color: var(--accent); }
-  .pick.split .pick-meta { grid-column: 2 / -1; }
-  .modes { display: inline-flex; gap: var(--s1); }
-  .modes button { min-height: 20px; padding: 0 var(--s2); font-size: var(--fs-small); }
-  .pick-meta { grid-column: 2; color: var(--ink-dim); font-size: var(--fs-small); }
-  .pick-meta:empty { display: none; }
-  .tag { display: inline-block; font-size: .6875rem; line-height: 1.3; padding: 0 4px; background: var(--surface-3); color: var(--ink-dim); margin-left: var(--s1); }
-  .tag.chance { color: var(--warn); }
-  .empty { color: var(--ink-dim); padding: var(--s2) 0; }
-  .grp { border-top: 1px solid var(--line); }
-  .grp > summary { display: flex; align-items: center; gap: var(--s2); min-height: var(--ctl); padding: var(--s2) var(--s1); cursor: pointer; list-style: none; font-weight: 500; }
-  .grp > summary::-webkit-details-marker { display: none; }
-  .grp .count { margin-left: auto; color: var(--ink-dim); font-size: var(--fs-small); font-weight: 400; text-align: right; }
-  .grp .count svg { width: 14px; height: 14px; vertical-align: -3px; color: var(--accent); }
-  .grp .picks { padding: 0 0 var(--s3); }
-  .chev { display: inline-block; flex: none; width: 6px; height: 6px; margin: 0 var(--s1) 0 var(--s2); border-right: 2px solid var(--ink-dim); border-bottom: 2px solid var(--ink-dim);
-    transform: rotate(45deg) translateY(-2px); transition: transform .12s; }
-  details[open] > summary .chev { transform: rotate(-135deg) translateY(-2px); }
+  ::selection { background: var(--accent); color: var(--accent-ink); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  h1, h2, p, dl, dd { margin: 0; }
+  strong { font-weight: 600; }
+  a { color: inherit; text-underline-offset: 2px; }
+  .note, .muted { color: var(--muted); }
+  .note { font-size: 0.88rem; }
+  .acc { color: var(--accent); }
+  .good { color: var(--text); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .fb { color: var(--muted); font-size: 0.88rem; } .fb.bad { color: var(--bad); } .fb:empty { display: none; }
+  .nw { white-space: nowrap; }
+  .small { font-size: 0.84rem; }
 
-  /* current target */
-  .target { display: grid; gap: var(--s4); }
-  .target > *, .sec-body > * { min-width: 0; }  /* a wide table scrolls in its wrapper instead of widening the page */
-  .display { font-size: var(--fs-display); font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
-  .chip { display: inline-flex; align-items: center; gap: var(--s2); max-width: 100%; }
-  .chip .dot { --c: var(--ink-dim); }
-  .chip.good .dot { --c: var(--good); }
-  .chip.warn .dot { --c: var(--warn); }
-  .kv { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); gap: var(--s2) var(--s3); margin: 0; }
-  .kv dt { color: var(--ink-dim); }
-  .kv dd { margin: 0; overflow-wrap: anywhere; }
-  .controls { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s4); align-items: flex-end; }
-  .controls .switch { min-height: var(--ctl); }
-  .actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+  button, select, input[type="number"], input[type="password"], input[type="search"], input[type="text"] {
+    font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 0;
+    padding: 3px 8px; max-width: 100%; }
+  button { cursor: pointer; white-space: nowrap; }
+  button:hover { background: var(--sel); border-color: var(--muted); }
+  button:active { background: var(--line); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { background: #f0944a; }
+  input:disabled { color: var(--faint); }
+  input[type="number"] { width: 5em; font-family: var(--num); font-variant-numeric: tabular-nums; }
+  input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; flex: none; }
+  input::placeholder { color: var(--faint); }
 
-  /* controls */
-  .field { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
-  .field > span { font-size: var(--fs-small); color: var(--ink-dim); }
-  .inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-height: var(--ctl); }
-  select, input[type="number"], input[type="password"], input[type="search"], input[type="text"], button { min-height: var(--ctl); font: inherit; color: var(--ink); background: var(--surface-2);
-    border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 0 var(--s3); max-width: 100%; }
-  button { padding: var(--s2) var(--s3); }
-  select { padding-right: var(--s4); }
-  input[type="number"] { width: 6em; font-variant-numeric: tabular-nums; }
-  button { cursor: pointer; transition: background-color .12s; }
-  button:hover { background: var(--surface-3); }
-  button:active { transform: translateY(1px); }
-  button[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent); border-color: transparent; }
-  input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; flex: none; }
-  .tick { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--ctl); padding: 0 var(--s2); border-radius: var(--r-sm); cursor: pointer; }
-  .tick:hover { background: var(--surface-2); }
-  .ticks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
-  .switch { display: inline-flex; align-items: center; gap: var(--s2); cursor: pointer; }
+  /* shell: the menu on the left, one view at a time on the right */
+  .shell { display: grid; grid-template-columns: var(--menu-w) minmax(0, 1fr); min-height: 100vh; }
+  nav.menu { background: var(--panel); border-right: 1px solid var(--line); }
+  .menu-in { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; }
+  .brand { padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
+  .brand b { display: block; font-size: 1.05rem; }
+  #conn { display: flex; align-items: center; gap: 6px; margin-top: 3px; color: var(--muted); font-size: 0.86rem; }
+  #conn::before { content: ""; width: 8px; height: 8px; flex: none; background: var(--faint); }
+  #conn.good::before { background: var(--accent); }
+  #conn.bad::before { background: var(--bad); }
+  .views { list-style: none; margin: 0; padding: 6px 0; flex: 1; overflow-y: auto; }
+  .views a { display: block; padding: 7px 14px; text-decoration: none; }
+  .views a:hover { background: var(--panel-2); }
+  .views .t { display: block; font-weight: 600; }
+  .views .s { display: block; color: var(--muted); font-size: 0.84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .views a.on { background: var(--sel); }
+  .views a.on .t { color: var(--accent); }
+  .keys { border-top: 1px solid var(--line); padding: 10px 14px 14px; font-size: 0.8rem; color: var(--muted); }
+  .keys .lbl { font-size: 0.86rem; margin-bottom: 4px; }
+  .keys dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; }
+  .keys dt { font-family: var(--num); color: var(--text); }
 
-  /* sections */
-  .sec { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); min-width: 0; }
-  .sec > summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s1) var(--s3); min-height: 30px; padding: var(--s2) var(--s4); cursor: pointer; list-style: none; }
-  .sec > summary::-webkit-details-marker { display: none; }
-  .sec > summary:hover { background: var(--surface-2); border-radius: var(--r-md); }
-  .sec[open] > summary:hover { border-radius: var(--r-md) var(--r-md) 0 0; }
-  .sec .sum { color: var(--ink-dim); min-width: 0; }
-  @media (max-width: 599px) {  /* title and chevron on the first row, the summary line under them */
-    .sec > summary { grid-template-columns: minmax(0, 1fr) auto; }
-    .sec > summary h2 { grid-row: 1; }
-    .sec > summary .chev { grid-column: 2; grid-row: 1; }
-    .sec .sum { grid-column: 1 / -1; grid-row: 2; }
-    .sec .sum:empty { display: none; }
-  }
-  .sec-body { padding: var(--s1) var(--s4) var(--s4); display: grid; gap: var(--s4); min-width: 0; }
-  .cols { display: grid; gap: var(--s4) var(--s5); grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); }
-  .cols > div { display: grid; gap: var(--s2); align-content: start; min-width: 0; }
-  .cols strong { font-weight: 600; }
-  .cols ul { margin: 0; padding-left: 18px; }
-  .cols button { justify-self: start; }
-  .mm-grp { display: grid; gap: var(--s1); }
-  @media (min-width: 600px) { .mm-grp { grid-template-columns: 7.5rem minmax(0, 1fr); align-items: baseline; } }  /* class name left of its ticks */
-  .mm-head { display: flex; align-items: center; gap: var(--s2); font-weight: 500; min-height: 24px; }
+  main { padding: 12px 14px 16px; min-width: 0; }
+  .view { display: none; }
+  .view.on { display: block; }
+  .head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin: 0 0 10px; }
+  .head h1 { font-size: 1.15rem; font-weight: 600; }
+  .head .r { color: var(--muted); }
+  .problems { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 10px; margin-bottom: var(--gap);
+    background: var(--bad-bg); border: 1px solid var(--line); }
+  #problemsTitle { color: var(--bad); }
+  .problems textarea { flex: 1 1 100%; font: 0.86rem var(--num); background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); }
+
+  /* panels */
+  .panel { background: var(--panel); border: 1px solid var(--line); padding: 10px 12px 12px; min-width: 0; }
+  .ph { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px;
+    border-bottom: 1px solid var(--line); padding-bottom: 5px; margin-bottom: 8px; }
+  .ph .r { color: var(--muted); font-size: 0.86rem; margin-left: auto; }
+  .lbl { font-variant: all-small-caps; letter-spacing: 0.05em; color: var(--muted); font-size: 1.02rem; font-weight: 600; }
+  .sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 12px 0 2px; }
+  .big { font-family: var(--num); font-variant-numeric: tabular-nums; font-size: 2.6rem; line-height: 1.05; font-weight: 600; letter-spacing: -0.02em; }
+  .mid { font-size: 1.45rem; line-height: 1.2; font-weight: 600; }
+  .unit { font-size: 1.1rem; color: var(--muted); margin-left: 6px; }
+  .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; }
+  .kv dt { color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 32px; }
+  .ck { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; cursor: pointer; }
+  .btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .stack { display: grid; gap: var(--gap); align-content: start; min-width: 0; }
+  .cols2 { display: grid; gap: var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .cols3 { display: grid; gap: var(--gap); grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+
+  /* tables */
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-variant: all-small-caps; letter-spacing: 0.04em;
+    padding: 2px 8px 3px 0; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+  td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .num { text-align: right; white-space: nowrap; font-family: var(--num); font-variant-numeric: tabular-nums; }
+  td.num, th.num { width: 1%; }
+  .min { width: 1%; white-space: nowrap; }
+  tr.no td { color: var(--muted); }
+  tr.sel td { background: var(--sel); }
+  tr.best td { background: var(--sel); }
+  tr.best td:first-child { color: var(--accent); }
+  tr.sec-row td { font-weight: 600; padding-top: 8px; }
+  tr:has(+ tr.more) td { border-bottom: 0; }  /* a row and the detail row under it read as one block */
+  tr.more td { padding-top: 0; }
+  tr.sel + tr.more td { background: var(--sel); }
+  tr.drop td { padding: 1px 8px 2px 0; font-size: 0.9rem; color: var(--muted); border-bottom: 0; }
+  tr.drop td:first-child { padding-left: 14px; }
+  tr.drop:has(+ tr:not(.drop)) td { padding-bottom: 6px; border-bottom: 1px solid var(--line-strong); }
   .table-wrap { overflow-x: auto; }
-  .table-wrap.more { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }  /* cue: more columns to the right */
-  .data { width: 100%; border-collapse: collapse; }
-  .data th, .data td { text-align: left; padding: var(--s1) var(--s2); border-bottom: 1px solid var(--line); vertical-align: top; }
-  .data th { color: var(--ink-dim); font-weight: 500; }
-  .data tr.sec-row td { font-weight: 600; padding-top: var(--s3); }
-  .data tr.no td { color: var(--ink-dim); }
-  .data .rank { color: var(--accent); font-weight: 600; }
-  .data tr.sel td { background: var(--accent-wash); }
-  #farm { display: grid; gap: var(--s2); }
-  .w-rank { width: 2.5em; } .w-dist { width: 6em; }
-  .data img { width: 16px; height: 16px; vertical-align: middle; }
-  .bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--accent); vertical-align: middle; margin-right: 6px; }
-  .cards { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); }
-  .cage { background: var(--surface-2); border-radius: var(--r-sm); padding: var(--s3); display: grid; gap: var(--s2); min-width: 0; }
-  .cage-head { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); align-items: baseline; }
-  .cage-head .kind { font-weight: 600; }
-  .cage.ultra .kind { color: var(--warn); }
-  .cage .data td { border-color: var(--surface-3); }
-  .special td { color: var(--warn); }
-  .r-Uncommon { color: #7fd18b; } .r-Rare { color: #6fb3ff; } .r-Epic { color: #c98cf5; } .r-Legendary, .r-Unique { color: #ffb347; }
-  .fresh { color: #ff6fd0; font-weight: 600; }
-  .about { color: var(--ink-dim); font-size: var(--fs-small); max-width: none; }
-  /* guild: the key takes the free width of its line */
-  #gKeyForm { flex: 1 1 16em; }
-  #sec-guild .cols { grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); }  /* roster and finds side by side only when each row still fits on one line */
-  #gkey { flex: 1 1 12em; }
+  tr[data-char] { cursor: pointer; }
+  tr[data-char]:hover td { background: var(--panel-2); }
 
-  /* characters: the guild list on top, one character's profile under it in packed columns */
-  .chars { display: grid; gap: var(--s4); min-width: 0; }
-  .chars tr[data-char] { cursor: pointer; }
-  .chars tr[data-char]:hover td { background: var(--surface-2); }
-  .chars tr.sel td { background: var(--accent-wash); }
-  .cblocks { columns: 19rem; column-gap: var(--s5); margin-top: var(--s3); }
-  .cblocks > div { display: grid; gap: var(--s2); min-width: 0; break-inside: avoid; margin-bottom: var(--s4); }
+  /* dashboard: the target panel is the widest; 3 columns, 4 from 1700 px */
+  .dash { display: grid; gap: var(--gap); grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas: "t t s" "t t v" "a a g" "f f g"; }
+  @media (min-width: 1700px) {
+    .dash { grid-template-columns: 1.15fr 1.15fr 1fr 1fr; grid-template-areas: "t t s v" "t t g g" "a a f f"; }
+  }
+  .d-t { grid-area: t; } .d-s { grid-area: s; } .d-v { grid-area: v; } .d-a { grid-area: a; } .d-g { grid-area: g; } .d-f { grid-area: f; }
+  .target-top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 4px 20px; align-items: end; margin-bottom: 10px; }
+  .tname { font-size: 1.35rem; font-weight: 600; }
+  .tsub { color: var(--muted); }
+  .bigline { margin-top: 6px; }
+  .readouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; }
+  .readouts span { display: block; color: var(--muted); }
+  .readouts strong { display: block; font-variant-numeric: tabular-nums; }
+  #tFacts { margin-bottom: 8px; }
+  .around-list td:first-child { width: 34%; }
+
+  /* find a target */
+  .search { width: 100%; padding: 7px 10px; font-size: 1.05rem; margin-bottom: var(--gap); }
+  .find { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 28rem) minmax(0, 1fr); align-items: start; }
+  #browse { columns: 2; column-gap: 14px; }
+  .grp { break-inside: avoid; padding-bottom: 8px; }
+  .grp-h { font-variant: all-small-caps; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+  details.grp > summary { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; cursor: pointer; list-style: none; }
+  details.grp > summary::-webkit-details-marker { display: none; }
+  details.grp > summary .grp-h::before { content: "+ "; font-family: var(--num); }
+  details.grp[open] > summary .grp-h::before { content: "- "; }
+  details.grp > summary .note { color: var(--faint); font-size: 0.8rem; white-space: nowrap; }
+  .picks { display: grid; grid-template-columns: minmax(0, 1fr); }
+  #cages td:first-child { width: 36%; }
+  .pick { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 0 8px; width: 100%; padding: 2px 6px; text-align: left;
+    background: none; border: 0; white-space: normal; }
+  .pick:hover { background: var(--panel-2); }
+  .pick[aria-pressed="true"], .pick[data-on="true"] { background: var(--sel); }
+  .pick[aria-pressed="true"] .n, .pick[data-on="true"] .n { color: var(--accent); font-weight: 600; }
+  .pick .m { margin-left: auto; color: var(--faint); font-size: 0.85rem; text-align: right; white-space: nowrap; }
+  #matches .pick { flex-wrap: wrap; }
+  #matches .pick .m { white-space: normal; }
+  .pick.far .n { color: var(--muted); }
+  .pick.split { flex-wrap: wrap; align-items: center; cursor: default; }
+  .modes { display: inline-flex; gap: 3px; }
+  .modes button { padding: 0 6px; font-size: 0.86rem; }
+  .modes button[aria-pressed="true"] { color: var(--accent); background: var(--sel); }
+  #matches .picks { margin-bottom: 8px; }
+
+  /* settings */
+  .ticks { display: flex; flex-wrap: wrap; gap: 0 14px; }
+  .mm-grp { break-inside: avoid; margin-bottom: 8px; }
+  .mm-grp .ticks { display: grid; gap: 0; }
+
+  /* the guild key: one line, used by the gate and by Guild */
+  #gKey { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 32px; }
+  #gKeyForm { flex: 1 1 22em; display: flex; gap: 8px; }
+  #gkey { flex: 1 1 10em; min-width: 8em; }
+  #gKeySaved { display: inline-flex; align-items: center; gap: 8px; }
+  #gKv { margin-top: 6px; }
+  .gatebox { max-width: 40rem; margin: 18vh auto 0; padding: 22px 24px; background: var(--panel); border: 1px solid var(--line); }
+  .gatebox .brand-g { font-weight: 600; font-size: 1.05rem; }
+  .gatebox #gateWhy { margin: 8px 0 12px; }
+  .gatebox #gateHelp { margin-top: 10px; }
+
+  /* loot rarity as the game colours it */
+  .r-Uncommon { color: #7fd18b; } .r-Rare { color: #6fb3ff; } .r-Epic { color: #c98cf5; } .r-Legendary, .r-Unique { color: var(--accent); }
+  .fresh { color: var(--accent); }
+
+  /* characters, diagnostics */
+  .chars { display: grid; gap: var(--gap); align-items: start; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 1100px) { .chars { grid-template-columns: minmax(420px, 34%) minmax(0, 1fr); } }
+  .cblocks { display: grid; gap: 12px 16px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 8px; }
+  .cblocks > div { display: grid; gap: 4px; align-content: start; min-width: 0; }
   .cblocks .table-wrap { max-height: 24rem; overflow-y: auto; }
   #cRecipeQ { width: 100%; }
 
-  /* no accepted guild key (gate.py): only the key field and one line why */
-  .gate { display: grid; gap: var(--s3); padding: var(--s5); background: var(--surface); border: 1px solid var(--line); }
-  .gate-row { display: flex; gap: var(--s3); }
-  .gate-row input { flex: 1; min-width: 0; }
-
-  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+  @media (max-width: 1000px) {
+    .cols2, .cols3, .find, .dash { grid-template-columns: minmax(0, 1fr); }
+    .dash { grid-template-areas: "t" "s" "v" "a" "g" "f"; }
+  }
+  @media (max-width: 700px) {
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .menu-in { position: static; height: auto; }
+    .keys { display: none; }
+    #browse { columns: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<header class="top">
-  <span class="brand">Harvesting Dune</span>
-  <span class="conn" id="connWrap"><span class="dot"></span><span id="conn">connecting&hellip;</span></span>
-  <output id="saved" role="status" aria-live="polite"></output>
-</header>
-<main class="page">
-  <section id="gate" class="gate" aria-labelledby="gateLabel" hidden>
-    <h1 id="gateLabel" class="sr-only">Guild key</h1>
-    <div class="gate-row"><input type="password" id="gateKey" autocomplete="off" spellcheck="false" placeholder="Guild key (gs1_&hellip;)" aria-label="Guild key"><button type="button" id="gateSave">Save key</button></div>
-    <p id="gateWhy" class="note" role="status"></p>
-  </section>
-  <section id="problems" class="problems" role="alert" hidden>
-    <h2 id="problemsTitle"></h2>
-    <p>The gaming.tools companion is not affected. To get this fixed, press <b>Copy report</b> and send the text to the developer.</p>
-    <div class="row"><button type="button" id="copyReport">Copy report</button> <span id="copied" class="note"></span></div>
-    <ul id="problemList"></ul>
-  </section>
+<section id="gate" class="gatebox" aria-label="Guild key" hidden>
+  <p class="brand-g">Harvesting Dune</p>
+  <p id="gateWhy" role="status"></p>
+  <div id="gateKeySlot"></div>
+  <p id="gateHelp" class="note"></p>
+</section>
 
-  <div class="board" id="board">
-  <div class="col col-a">
-    <section class="find" aria-labelledby="qLabel">
-      <h1 id="qLabel" class="sr-only">What are you looking for?</h1>
-      <div class="searchbox">
-        <input id="q" type="search" autocomplete="off" spellcheck="false" aria-labelledby="qLabel" aria-describedby="qHelp" placeholder="Search: spice, iron, Holtzman Actuator, regis&hellip;">
-      </div>
-      <p id="qHelp" class="help">Map resources, parts and materials, unique gear and schematics, downed ships and wrecks. Typos are fine. Pick one to make it the target.</p>
-      <div id="matches"></div>
-    </section>
-    <div id="browse" class="browse"></div>
+<div id="shell" class="shell">
+<nav id="menu" class="menu" aria-label="Views">
+  <div class="menu-in">
+    <div class="brand"><b>Harvesting Dune</b><span id="conn" class="warn" role="status">connecting&hellip;</span></div>
+    <ul class="views">
+      <li><a href="#dashboard" id="nav-dashboard"><span class="t">Dashboard</span><span class="s" id="ns-dashboard"></span></a></li>
+      <li><a href="#find" id="nav-find"><span class="t">Find a target</span><span class="s" id="ns-find"></span></a></li>
+      <li><a href="#around" id="nav-around"><span class="t">Around you</span><span class="s" id="ns-around"></span></a></li>
+      <li><a href="#guild" id="nav-guild"><span class="t">Guild</span><span class="s" id="ns-guild"></span></a></li>
+      <li><a href="#settings" id="nav-settings"><span class="t">Settings</span><span class="s" id="ns-settings"></span></a></li>
+      <li><a href="#characters" id="nav-characters"><span class="t">Characters</span><span class="s" id="ns-characters"></span></a></li>
+      <li><a href="#diagnostics" id="nav-diagnostics"><span class="t">Diagnostics</span><span class="s" id="ns-diagnostics"></span></a></li>
+    </ul>
+    <div id="keys" class="keys">
+      <p class="lbl">Hotkeys, hold Ctrl+Alt</p>
+      <dl>
+        <dt>&rarr;</dt><dd>next target</dd>
+        <dt>&larr;</dt><dd>previous target</dd>
+        <dt>&uarr;</dt><dd>change vehicle</dd>
+        <dt>&darr;</dt><dd>recommendations on/off</dd>
+        <dt>L</dt><dd>lines on/off</dd>
+        <dt>M</dt><dd>minimap on/off</dd>
+        <dt>N</dt><dd>next farm stop</dd>
+        <dt>P</dt><dd>drop a pin</dd>
+      </dl>
+    </div>
   </div>
-  <div class="col col-b">
-    <section class="card target" aria-labelledby="tName">
-      <div>
-        <h2 id="tName" class="display">&ndash;</h2>
-        <p id="tMeta" class="meta"></p>
-      </div>
-      <dl class="kv" id="tFacts"></dl>
-      <div id="itemInfo"></div>
-      <div id="farm"></div>
-      <div class="controls">
-        <label class="field"><span>Vehicle</span><select id="veh"><option>auto</option><option>sandcrawler</option><option>buggy</option><option>sandbike</option><option>ornithopter</option></select></label>
-        <span id="vehNote" class="note"></span>
-        <label class="switch" title="Ctrl+Alt+Down"><input type="checkbox" id="toggle"> Recommendations</label>
-        <div class="actions">
-          <button type="button" id="base" title="Use your current position as the unload / return point">Set base here</button>
-          <button type="button" id="block" title="Mark the current 50 m cell impassable for the planned vehicle">Block here</button>
+</nav>
+
+<main id="board">
+  <div id="problems" class="problems" role="alert" hidden>
+    <span id="problemsTitle"></span>
+    <button type="button" id="copyReport">Copy report</button>
+    <span>and send the text to the developer.</span>
+    <span id="copied" class="fb" role="status"></span>
+    <a href="#diagnostics" class="note">Full list in Diagnostics</a>
+  </div>
+
+  <!-- dashboard -->
+  <section id="v-dashboard" class="view" aria-label="Dashboard">
+    <div class="dash">
+      <section id="r-target" class="panel d-t" aria-labelledby="tLabel">
+        <div class="ph"><h2 class="lbl" id="tLabel">Target</h2><span class="r" id="tRanked"></span></div>
+        <div class="target-top">
+          <div>
+            <p class="tname" id="tName">&ndash;</p>
+            <p class="tsub"><span id="tMeta"></span><span id="placesNote"></span></p>
+            <p class="bigline"><span id="tBig" class="big acc"></span><span id="tBigUnit" class="unit"></span></p>
+          </div>
+          <div class="readouts" id="tRead"></div>
         </div>
-      </div>
-    </section>
-  <details class="sec" id="sec-mm">
-    <summary><h2>Lines &amp; minimap</h2><span class="sum" id="sum-mm"></span><span class="chev" aria-hidden="true"></span></summary>
-    <div class="sec-body">
-      <div>
-        <label class="switch inline" title="Ctrl+Alt+L"><input type="checkbox" id="lines"> Directional lines</label>
-        <p id="linesNote" class="note"></p>
-      </div>
-      <div class="inline">
-        <label for="maxKm">Max distance for lines</label>
-        <input id="maxKm" type="number" min="0" max="100" step="0.5"> <span>km</span>
-        <span class="note">0 = none</span>
-      </div>
-      <p id="mmOne" class="note" hidden></p>
-      <div>
-        <div id="mm" style="display:grid;gap:var(--s1);margin-top:var(--s2)"></div>
-      </div>
-      <div>
-        <p class="note">Extra markers (not searched):</p>
-        <div class="ticks" id="mmx"></div>
-      </div>
+        <dl class="kv" id="tFacts"></dl>
+        <div id="places"></div>
+      </section>
+      <section class="panel d-s" aria-labelledby="sLabel">
+        <div class="ph"><h2 class="lbl" id="sLabel">Status</h2><span class="r" id="dProblems"></span></div>
+        <p class="mid" id="dStatusLine"></p>
+        <dl class="kv" id="dStatus"></dl>
+      </section>
+      <section class="panel d-v" aria-labelledby="vLabel">
+        <div class="ph"><h2 class="lbl" id="vLabel">Vehicle</h2><span class="r" id="dVehNow"></span></div>
+        <p class="mid" id="dVeh"></p>
+        <p class="note">trips are planned for this vehicle</p>
+        <dl class="kv" id="dVehKv"></dl>
+        <p id="baseNote" class="note"></p>
+        <div class="btns">
+          <button type="button" id="base" data-setting="base">Set base here</button><span id="fb-base" class="fb" role="status"></span>
+          <button type="button" id="block" data-setting="block">Block this spot</button><span id="fb-block" class="fb" role="status"></span>
+        </div>
+        <p id="blockNote" class="note"></p>
+      </section>
+      <section class="panel d-a" aria-labelledby="aLabel">
+        <div class="ph"><h2 class="lbl" id="aLabel">Around you now</h2><a class="r" href="#around">all of it</a></div>
+        <div id="dAround"></div>
+      </section>
+      <section class="panel d-g" aria-labelledby="dgLabel">
+        <div class="ph"><h2 class="lbl" id="dgLabel">Guild</h2><a class="r" href="#guild" id="dGuildSync">guild</a></div>
+        <div id="dGuild"></div>
+      </section>
+      <section class="panel d-f" aria-labelledby="dfLabel">
+        <div class="ph"><h2 class="lbl" id="dfLabel">Shared finds</h2><span class="r" id="dPins"></span></div>
+        <div id="dFinds"></div>
+      </section>
     </div>
-  </details>
-  <details class="sec" id="sec-dd">
-    <summary><h2>Deep Desert</h2><span class="sum" id="sum-dd"></span><span class="chev" aria-hidden="true"></span></summary>
-    <div class="sec-body">
-      <p class="note">You are in: <b id="zoneHere">&ndash;</b></p>
-      <label class="tick" style="justify-self:start"><input type="checkbox" id="pvpOnly"> PvP areas only</label>
-      <div class="cols">
-        <label class="field"><span>Last PvE row</span><select id="pveRow"><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option><option>G</option><option>H</option><option>I</option></select></label>
-        <label class="field"><span>Lines start in row</span><select id="linesRow"><option value="A">A &middot; at the entrance</option><option value="B">B &middot; 1 row in</option><option value="C">C &middot; 2 rows in</option><option value="D">D &middot; 3 rows in</option><option value="E">E &middot; 4 rows in</option><option value="F">F &middot; 5 rows in</option><option value="G">G &middot; 6 rows in</option><option value="H">H &middot; 7 rows in</option><option value="I">I &middot; 8 rows in</option></select></label>
-        <label class="field"><span>PvP yield &times;</span><input id="pvpYield" type="number" min="1" max="10" step="0.1"></label>
-      </div>
+  </section>
 
-    </div>
-  </details>
-  <details class="sec" id="sec-diag">
-    <summary><h2>Diagnostics</h2><span class="sum" id="sum-diag"></span><span class="chev" aria-hidden="true"></span></summary>
-    <div class="sec-body">
-      <dl class="kv" id="facts"></dl>
-      <div>
-        <div class="table-wrap"><table class="data"><thead><tr><th class="w-rank">#</th><th class="num w-dist">Dist</th><th>Area</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <!-- find a target -->
+  <section id="v-find" class="view" aria-label="Find a target">
+    <input id="q" data-setting="target-search" class="search" type="search" autocomplete="off" spellcheck="false" aria-label="Search targets" aria-describedby="qHelp" placeholder="Search: spice, iron, Holtzman Actuator, regis&hellip;">
+    <div class="find">
+      <section id="r-find" class="panel" aria-labelledby="qLabel">
+        <div class="ph"><h2 class="lbl" id="qLabel">Targets</h2><span id="fb-find" class="fb" role="status"></span><span class="r" id="findCount"></span></div>
+        <p id="qHelp" class="note">Typos are fine. Enter picks the first match.</p>
+        <div id="matches"></div>
+        <div id="browse"></div>
+        <p id="browseMore" class="note" hidden>More below: scroll this list.</p>
+      </section>
+      <div class="stack">
+        <section class="panel" aria-labelledby="fLabel">
+          <div class="ph"><h2 class="lbl" id="fLabel">Selected target</h2><span class="r" id="fMeta"></span></div>
+          <div class="target-top">
+            <div><p class="tname" id="fName">&ndash;</p>
+              <p class="bigline"><span id="fBig" class="big acc"></span><span id="fBigUnit" class="unit"></span></p></div>
+            <div class="readouts" id="fRead"></div>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="fpLabel">
+          <div class="ph"><h2 class="lbl" id="fpLabel">Best places</h2><span class="r">best first</span></div>
+          <div id="fPlaces"></div>
+        </section>
+        <div id="itemInfo" class="stack"></div>
+        <section id="farmPanel" class="panel" aria-labelledby="farmLabel" hidden>
+          <div class="ph"><h2 class="lbl" id="farmLabel">Farm routes</h2><span id="fb-farm" class="fb" role="status"></span><span class="r">fixed chest runs for this item</span></div>
+          <div id="farm" data-setting="route"></div>
+        </section>
       </div>
-      <p id="about" class="about"></p>
     </div>
-  </details>
-  </div>
-  <div class="col col-c">
-  <details class="sec" id="sec-ships">
-    <summary><h2>Ships &amp; wrecks</h2><span class="sum" id="sum-ships"></span><span class="chev" aria-hidden="true"></span></summary>
-    <div class="sec-body">
-      <div class="cols">
-        <div><strong>Downed ships</strong> <span class="note">random, temporary</span><div id="shipList"></div></div>
-        <div><strong>Fixed shipwrecks</strong> <span class="note">always there</span><div id="wreckList"></div></div>
+  </section>
+
+  <!-- around you -->
+  <section id="v-around" class="view" aria-labelledby="aroundLabel">
+    <div class="head"><h1 id="aroundLabel">Around you</h1><span class="r" id="aroundHead"></span></div>
+    <div class="cols2">
+      <div class="stack">
+        <section class="panel">
+          <div class="ph"><h2 class="lbl">Rare cages</h2><span class="r" id="sum-loot"></span></div>
+          <div id="cages"></div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2 class="lbl">Spice blows</h2><span class="r" id="sum-blows"></span></div>
+          <div id="blows"></div>
+        </section>
+      </div>
+      <div class="stack">
+        <section class="panel">
+          <div class="ph"><h2 class="lbl">Downed ships</h2><span class="r">random and temporary, <span id="sum-ships"></span></span></div>
+          <div id="shipList"></div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2 class="lbl">Fixed shipwrecks</h2><span class="r">always there<span id="sum-wrecks"></span></span></div>
+          <div id="wreckList"></div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2 class="lbl">Found by your guild</h2><span class="r">nearest first</span></div>
+          <div id="aFinds"></div>
+        </section>
       </div>
     </div>
-  </details>
-  <details class="sec" id="sec-loot">
-    <summary><h2>Rare loot nearby</h2><span class="sum" id="sum-loot"></span><span class="chev" aria-hidden="true"></span></summary>
-    <div class="sec-body">
-      <div id="cages" class="cards"></div>
-    </div>
-  </details>
-  <details class="sec" id="sec-blows">
-    <summary><h2>Spice blows</h2><span class="sum" id="sum-blows"></span><span class="chev" aria-hidden="true"></span></summary>
-    <div class="sec-body">
-      <div id="blows"></div>
-    </div>
-  </details>
-  <details class="sec" id="sec-guild">
-    <summary><h2>Guild</h2><span class="sum" id="sum-guild"></span><span class="chev" aria-hidden="true"></span></summary>
-    <div class="sec-body">
-      <div class="inline">
-        <span id="gKeyForm" class="inline"><input type="password" id="gkey" autocomplete="off" spellcheck="false" placeholder="Guild key (gs1_&hellip;)" aria-label="Guild key"><button type="button" id="gSave">Save key</button></span>
-        <span id="gKeySaved" class="inline" hidden><span>key saved</span><button type="button" id="gChange">Change</button><button type="button" id="gRemove">Remove</button></span>
-        <span id="gStatus" class="note" role="status"></span>
-        <span id="gTrack" class="note" hidden>turn on session tracking in the companion to share</span>
-      </div>
-      <div class="controls">
-        <label class="switch"><input type="checkbox" id="gPause"> Pause sync</label>
-        <label class="switch"><input type="checkbox" id="gPos"> Share my position</label>
-      </div>
-      <div class="cols">
-        <div><strong>Members</strong> <span class="note">ticked = drawn on your minimap</span><div id="gMembers"></div></div>
-        <div><strong>Shared finds</strong> <span class="note">nearest first</span><div id="gSightings"></div></div>
-      </div>
-      <div class="cols" id="gPins" hidden>
-        <div>
-          <div class="inline"><strong>Pins</strong> <span class="note">a ring with a short label on every guildmate's minimap for 2 h</span></div>
-          <div class="inline"><input type="text" id="gPinText" maxlength="16" autocomplete="off" spellcheck="false" placeholder="two words" aria-label="Pin label"><button type="button" id="gPinDrop">Drop pin</button><span class="note" id="gPinWhere"></span></div>
-          <div class="inline"><label class="inline">Ctrl+Alt+P drops <input type="text" id="gPinPreset" maxlength="16" autocomplete="off" spellcheck="false" aria-label="Hotkey pin label"></label><span class="note" id="gPinNote" role="status"></span></div>
+  </section>
+
+  <!-- guild -->
+  <section id="v-guild" class="view" aria-labelledby="guildLabel">
+    <div class="head"><h1 id="guildLabel">Guild</h1><span class="r" id="sum-guild"></span></div>
+    <div class="cols2">
+      <div class="stack">
+        <section class="panel">
+          <div class="ph"><h2 class="lbl">Guild key</h2><span class="r" id="gServer"></span></div>
+          <div id="gKeyHome">
+            <div id="gKey">
+              <span id="gKeyForm"><input type="password" data-setting="sync_key" id="gkey" autocomplete="off" spellcheck="false" placeholder="gs1_&hellip;" aria-label="Guild key"><button type="button" id="gSave" class="primary">Save key</button></span>
+              <span id="gKeySaved" hidden><span>Key saved</span><button type="button" id="gChange">Change</button><button type="button" id="gRemove">Remove</button></span>
+              <span id="gStatus" class="note" role="status"></span>
+            </div>
+          </div>
+          <dl class="kv" id="gKv"></dl>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2 class="lbl">Sharing</h2></div>
+          <p id="gTrack" class="warn" hidden>Nothing is shared yet: turn on session tracking in the companion to share.</p>
+          <div class="row"><label class="ck"><input type="checkbox" id="gSync" data-setting="sync_pause">Guild sync on</label><span class="note">off: nothing is sent or received</span><span id="fb-sync" class="fb" role="status"></span></div>
+          <div class="row"><label class="ck"><input type="checkbox" id="gPos" data-setting="sync_positions">Share my position</label><span class="note">a ring on your guildmates' minimaps</span><span id="fb-pos" class="fb" role="status"></span></div>
+          <div class="row"><label class="ck"><input type="checkbox" id="cShare" data-setting="share_character">Share my character</label><span class="note">skills, stats, schematics; off deletes it</span><span id="fb-char" class="fb" role="status"></span></div>
+          <div class="row"><label class="ck"><input type="checkbox" id="cSession" data-setting="share_session">Share this session</label><span class="note">its XP, dailies and loot</span><span id="fb-session" class="fb" role="status"></span></div>
+        </section>
+        <section class="panel" id="gPins" hidden>
+          <div class="ph"><h2 class="lbl">Pins</h2><span id="fb-pins" class="fb" role="status"></span><span class="r">a short label on every guildmate's minimap for 2 h</span></div>
+          <div class="row"><input type="text" id="gPinText" data-setting="object_pin" maxlength="16" autocomplete="off" spellcheck="false" placeholder="two words" aria-label="Pin label"><button type="button" id="gPinDrop">Drop pin</button><span class="note" id="gPinWhere"></span><span class="warn" id="gPinNote" role="status"></span><span id="fb-pin" class="fb" role="status"></span></div>
+          <div class="row"><label for="gPinPreset">Ctrl+Alt+P drops</label><input type="text" id="gPinPreset" data-setting="pin_label" maxlength="16" autocomplete="off" spellcheck="false"><span id="fb-preset" class="fb" role="status"></span></div>
           <div id="gMine"></div>
-        </div>
+        </section>
+      </div>
+      <div class="stack">
+        <section class="panel">
+          <div class="ph"><h2 class="lbl">Members</h2><span id="fb-members" class="fb" role="status"></span><span class="r">ticked ones are drawn on your minimap</span></div>
+          <div id="gMembers" data-setting="sync_member"></div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2 class="lbl">Shared finds</h2><span class="r">nearest first, recent ones in orange</span></div>
+          <div id="gSightings"></div>
+        </section>
       </div>
     </div>
-  </details>
-  <details class="sec" id="sec-chars">
-    <summary><h2>Characters</h2><span class="sum" id="sum-chars"></span><span class="chev" aria-hidden="true"></span></summary>
-    <div class="sec-body">
-      <div class="controls">
-        <label class="switch"><input type="checkbox" id="cShare"> Share my character</label>
-        <label class="switch"><input type="checkbox" id="cSession"> Share this session</label>
-        <span class="note">Inventory: the companion app does not show it.</span>
+  </section>
+
+  <!-- settings -->
+  <section id="v-settings" class="view" aria-labelledby="setLabel">
+    <div class="head"><h1 id="setLabel">Settings</h1><span class="r">changes are saved at once</span></div>
+    <div class="cols3">
+      <div class="stack">
+        <section id="r-map" class="panel" aria-labelledby="mapLabel">
+          <div class="ph"><h2 class="lbl" id="mapLabel">On the map</h2></div>
+          <div class="row"><label class="ck"><input type="checkbox" id="toggle" data-setting="toggle">Recommendations on</label><span class="note">off: nothing is drawn</span><span id="fb-toggle" class="fb" role="status"></span></div>
+          <div class="row"><label class="ck"><input type="checkbox" id="lines" data-setting="lines">Lines on the minimap</label><span id="linesNote" class="note"></span><span id="fb-lines" class="fb" role="status"></span></div>
+          <div class="row"><label for="maxKm">Lines reach up to</label><input id="maxKm" data-setting="max_km" type="number" min="0" max="100" step="0.5"><span>km</span><span class="note">0 is no limit</span><span id="fb-km" class="fb" role="status"></span></div>
+          <div class="row"><label for="linesRow">Lines start in row</label><select id="linesRow" data-setting="lines_row"></select><span id="fb-row" class="fb" role="status"></span></div>
+          <div class="row"><span>Also show</span><span id="mmx" class="ticks" data-setting="minimap_extra"></span><span class="note">never a target</span><span id="fb-mmx" class="fb" role="status"></span></div>
+        </section>
+        <section id="r-plan" class="panel" aria-labelledby="planLabel">
+          <div class="ph"><h2 class="lbl" id="planLabel">Route planning</h2></div>
+          <div class="row"><label for="veh">Plan trips for</label><select id="veh" data-setting="vehicle"></select><span id="fb-veh" class="fb" role="status"></span></div>
+          <p id="vehNote" class="note"></p>
+        </section>
       </div>
-      <div class="chars">
-        <div id="cRows"></div>
-        <div id="cDetail"></div>
+      <section id="r-desert" class="panel" aria-labelledby="ddLabel">
+        <div class="ph"><h2 class="lbl" id="ddLabel">Deep Desert rules</h2><span class="r" id="zoneHere"></span></div>
+        <div class="row"><label class="ck"><input type="checkbox" id="pvpOnly" data-setting="pvp_only">Only send me into PvP rows</label><span id="fb-pvp" class="fb" role="status"></span></div>
+        <div class="row"><label for="pveRow">Last PvE row</label><select id="pveRow" data-setting="pve_row"></select><span id="pveNote" class="note"></span><span id="fb-pve" class="fb" role="status"></span></div>
+        <div class="row"><label for="pvpYield">PvP yield</label><input id="pvpYield" data-setting="pvp_yield" type="number" min="1" max="10" step="0.1"><span id="yieldNote" class="note"></span><span id="fb-yield" class="fb" role="status"></span></div>
+        <div id="ddRows"></div>
+      </section>
+      <div class="stack">
+        <section id="r-mm" class="panel" aria-labelledby="mmLabel">
+          <div class="ph"><h2 class="lbl" id="mmLabel">Minimap shows</h2><span id="fb-mm" class="fb" role="status"></span></div>
+          <p id="mmOne" class="note"></p>
+          <div id="mm" data-setting="minimap_toggle"></div>
+        </section>
+        <section class="panel" aria-labelledby="learnLabel">
+          <div class="ph"><h2 class="lbl" id="learnLabel">Learned from play</h2><span class="r">after 5 samples</span></div>
+          <dl class="kv" id="sLearned"></dl>
+        </section>
       </div>
     </div>
-  </details>
-  </div>
-  </div>
+  </section>
+
+  <!-- characters -->
+  <section id="sec-chars" class="view" aria-labelledby="charsLabel">
+    <div class="head"><h1 id="charsLabel">Characters</h1><span class="r" id="sum-chars"></span></div>
+    <div class="chars">
+      <section class="panel"><div id="cRows"></div></section>
+      <section class="panel"><div id="cDetail"></div></section>
+    </div>
+  </section>
+
+  <!-- diagnostics -->
+  <section id="sec-diag" class="view" aria-labelledby="diagLabel">
+    <div class="head"><h1 id="diagLabel">Diagnostics</h1><span class="r" id="sum-diag"></span></div>
+    <div class="cols2">
+      <section class="panel">
+        <div class="ph"><h2 class="lbl">Counters</h2></div>
+        <dl class="kv" id="facts"></dl>
+        <p id="about" class="note small" style="margin-top: 10px"></p>
+      </section>
+      <section class="panel">
+        <div class="ph"><h2 class="lbl">Problems since start</h2></div>
+        <div id="problemList"></div>
+      </section>
+    </div>
+  </section>
 </main>
+</div>
 <script>
 const $ = (id) => document.getElementById(id);
 const PAGE_VERSION = "%PAGE_VERSION%";
@@ -400,18 +488,18 @@ window.addEventListener("error", (e) => report("error", `${e.message} at ${e.lin
 window.addEventListener("unhandledrejection", (e) => report("promise", e.reason && (e.reason.stack || e.reason)));
 
 // -- helpers ----------------------------------------------------------------------------------
-// also quotes: gaming.tools item names and icon paths end up inside attributes
+// also quotes: gaming.tools item names end up inside attributes
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const dist = (m) => m == null ? "" : m >= 1000 ? (m / 1000).toFixed(1) + " km" : m + " m";
 const pct = (c) => c >= 0.995 ? "100%" : c >= 0.1 ? Math.round(c * 100) + "%" : (c * 100).toFixed(1) + "%";
-const lvl = (h) => h > 2 ? "&uarr;" + h + " m" : h < -2 ? "&darr;" + (-h) + " m" : "same level";
-const cdn = (p) => p ? esc("https://cdn-hosted.gaming.tools/dune" + p) : "";
+const height = (h) => h > 2 ? `${h} m above you` : h < -2 ? `${-h} m below you` : "at your height";
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
-const GROUP_COLORS = { "Spice": "#c98cf5", "Ore & crystals": "#6fb3ff", "Stone": "#b3a690", "Salvage": "#c8a165",
-  "Plants & sand": "#7fd18b", "Loot cages": "#ff6f91", "Uniques & schematics": "#ffd166", "Components": "#f4a261",
-  "Refined materials": "#9aa6ff", "Raw materials": "#d9b991" };
-const groupColor = (g) => GROUP_COLORS[g] || "#a3957d";
-const CHECK = `<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8.5 3 3 7-7"/></svg>`;
+const trip = (t) => t == null ? "" : `~${Math.max(1, Math.round(t / 60))} min`;
+const amount = (v) => typeof v === "number" ? (Math.round(v * 10) / 10).toLocaleString("en-US") : esc(v);
+const sub = (title, note) => `<div class="sub"><strong>${title}</strong>${note ? `<span class="note">${note}</span>` : ""}</div>`;
+const table = (head, rows) => `<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+const box = (title, note, body) => `<section class="panel"><div class="ph"><h2 class="lbl">${title}</h2>${note ? `<span class="r">${note}</span>` : ""}</div>${body}</section>`;
+const kv = (pairs) => pairs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
 let order = [];
 const rank = (g) => order.indexOf(g) + 1 || 99;
 const byGroup = (rows, gi) => {
@@ -425,51 +513,82 @@ const swap = (id, html) => { if (sigs[id] === html) return false; sigs[id] = htm
 const text = (id, t) => { const el = $(id); if (el.textContent !== t) el.textContent = t; };
 const idle = (el) => document.activeElement !== el;
 
-// -- feedback and actions ---------------------------------------------------------------------
-let savedTimer = 0, lastSnap = null;
-// every change says whether the detector took it: nothing may fail silently
-const feedback = (ok, t) => {
-  const el = $("saved");
-  el.textContent = t;
-  el.classList.toggle("good", ok);
-  el.classList.toggle("bad", !ok);
-  clearTimeout(savedTimer);
-  if (ok) savedTimer = setTimeout(() => { el.textContent = ""; }, 2500);
+// -- views: the menu on the left, one view at a time, chosen by the address (#find, #guild, ...) ----
+const VIEWS = { dashboard: "v-dashboard", find: "v-find", around: "v-around", guild: "v-guild", settings: "v-settings",
+  characters: "sec-chars", diagnostics: "sec-diag" };
+let view = "";
+const showView = () => {
+  const want = String(location.hash || "").replace(/^#/, "");
+  const next = VIEWS[want] ? want : "dashboard";  // no hash, or one this page does not know: the dashboard
+  if (next === view) return;
+  view = next;
+  for (const v in VIEWS) {
+    $(VIEWS[v]).className = v === view ? "view on" : "view";
+    $(`nav-${v}`).className = v === view ? "on" : "";
+    $(`nav-${v}`).setAttribute("aria-current", v === view ? "page" : "false");
+  }
+  // Characters asks the detector for the guild's profiles while it is open (once a minute)
+  if (view === "characters") { charPinged = Date.now(); quiet("guild_view", "characters"); if (lastSnap) renderChars(lastSnap); }
 };
-const post = (action, value) =>
-  fetch(`/control?action=${action}${value ? `&value=${encodeURIComponent(value)}` : ""}`, { method: "POST" })
-    .then((r) => r.ok ? feedback(true, "Saved: the minimap updates within a few seconds")
-                      // 400 is a refused value; an outdated tab already reloads itself on a new page version
-                      : feedback(false, r.status === 400 ? "Not applied: the detector refused it (no position yet, or not a valid value)."
-                                                         : `Not applied (HTTP ${r.status}). Reload this page (Ctrl+F5).`))
-    .catch(() => feedback(false, "Not applied: the detector is not running. Is the companion open?"));
-// a looted material has no companion markers: ticking it on the minimap is the way to search it
-const pick = (key) => post(key.startsWith("item:") ? "minimap_toggle" : "resource", key);
+window.onhashchange = showView;
 
-$("lines").onchange = () => post("lines");
-$("veh").onchange = (e) => post("vehicle", e.target.value);
-$("toggle").onchange = () => post("toggle");
-$("base").onclick = () => post("base");
-$("block").onclick = () => post("block");
-$("pveRow").onchange = (e) => post("pve_row", e.target.value);
-$("linesRow").onchange = (e) => post("lines_row", e.target.value);
-$("pvpYield").onchange = (e) => post("pvp_yield", e.target.value);
-$("pvpOnly").onchange = () => post("pvp_only");
-$("maxKm").onchange = (e) => post("max_km", e.target.value || "0");
+// -- feedback and actions ---------------------------------------------------------------------
+let lastSnap = null;
+const fbTimers = {};
+// every change answers next to its own control whether the detector took it: nothing may fail silently
+const say = (slot, ok, t) => {
+  const el = $(slot);
+  el.textContent = t;
+  el.className = ok ? "fb" : "fb bad";
+  clearTimeout(fbTimers[slot]);
+  if (ok) fbTimers[slot] = setTimeout(() => { el.textContent = ""; }, 2500);
+};
+// why the detector answers 400 to an action, in the player's words
+const REFUSED = {
+  base: "the companion has not sent your position yet", block: "the companion has not sent your position yet",
+  max_km: "enter a number of kilometres", pvp_yield: "enter a number from 1 to 10",
+  object_pin: "the pin could not be sent", object_delete: "that pin is already gone", route_start: "that route is not available here",
+};
+// a refused tick box or choice goes back to what the detector has
+const revert = () => { if (!lastSnap) return; for (const id in sigs) delete sigs[id]; render(lastSnap); };
+const post = (action, value, slot, done = "saved") =>
+  fetch(`/control?action=${action}${value ? `&value=${encodeURIComponent(value)}` : ""}`, { method: "POST" })
+    .then((r) => {
+      if (r.ok) return say(slot, true, done);
+      // 400 is a refused value; an outdated tab already reloads itself on a new page version
+      say(slot, false, r.status === 400 ? `Not applied: ${REFUSED[action] || "the detector refused it"}.`
+                                         : `Not applied (HTTP ${r.status}). Reload this page (Ctrl+F5).`);
+      revert();
+    })
+    .catch(() => { say(slot, false, "Not applied: the detector is not running."); revert(); });
+const quiet = (action, value) => fetch(`/control?action=${action}&value=${encodeURIComponent(value)}`, { method: "POST" }).catch(() => {});
+// a looted material has no companion markers: ticking it on the minimap is the way to search it
+const pick = (key) => post(key.startsWith("item:") ? "minimap_toggle" : "resource", key, "fb-find", "target set");
+
+$("veh").onchange = (e) => post("vehicle", e.target.value, "fb-veh", "done");
+$("base").onclick = () => post("base", "", "fb-base", "base set");
+$("block").onclick = () => post("block", "", "fb-block", "blocked");
+$("pvpOnly").onchange = () => post("pvp_only", "", "fb-pvp");
+$("pveRow").onchange = (e) => post("pve_row", e.target.value, "fb-pve");
+$("pvpYield").onchange = (e) => post("pvp_yield", e.target.value, "fb-yield");
+$("toggle").onchange = () => post("toggle", "", "fb-toggle", "done");
+$("lines").onchange = () => post("lines", "", "fb-lines");
+$("maxKm").onchange = (e) => post("max_km", e.target.value || "0", "fb-km");
+$("linesRow").onchange = (e) => post("lines_row", e.target.value, "fb-row");
 // generated buttons and tick boxes: one listener each, so re-rendering never loses a handler
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-pick],[data-route],[data-farm],[data-gobjdel]");
   if (!b || b.disabled) return;
-  if (b.dataset.gobjdel) post("object_delete", b.dataset.gobjdel);  // one of your guild pins
-  else if (b.dataset.route) post("route_start", b.dataset.route);
-  else if (b.dataset.farm) post(b.dataset.farm);
+  if (b.dataset.gobjdel) post("object_delete", b.dataset.gobjdel, "fb-pins", "deleted");  // one of your guild pins
+  else if (b.dataset.route) post("route_start", b.dataset.route, "fb-farm", "route started");
+  else if (b.dataset.farm) post(b.dataset.farm, "", "fb-farm", "done");
   else if (b.dataset.pick) pick(b.dataset.pick);
 });
 document.addEventListener("change", (ev) => {
   const t = ev.target;
-  if (t.dataset.mm) post("minimap_toggle", t.dataset.mm);
-  else if (t.dataset.mmx) post("minimap_extra", t.dataset.mmx);
-  else if (t.dataset.gmember) post("sync_member", t.dataset.gmember);  // draw this guildmate on my minimap, or not
+  if (t.dataset.mm) post("minimap_toggle", t.dataset.mm, "fb-mm", "saved, the minimap reloads for a second");
+  else if (t.dataset.mmx) post("minimap_extra", t.dataset.mmx, "fb-mmx", "saved, the minimap reloads for a second");
+  else if (t.dataset.gmember) post("sync_member", t.dataset.gmember, "fb-members");  // draw this guildmate on my minimap, or not
 });
 
 // -- problem report ---------------------------------------------------------------------------
@@ -481,13 +600,31 @@ const problemReport = (s) => [
   ...s.problems.items.map((p) => `\n[${new Date(p.t * 1000).toISOString()}] ${p.level} ${p.where}\n${p.detail || p.message}`),
   "\nMore in data\\logs\\errors.log in the harvesting-dune folder.",
 ].join("\n");
+let reportBox = null;
 $("copyReport").onclick = async () => {
   const t = lastSnap ? problemReport(lastSnap) : "";
-  try { await navigator.clipboard.writeText(t); $("copied").textContent = "Copied."; }
+  try { await navigator.clipboard.writeText(t); say("copied", true, "Copied."); }
   catch (_) {  // no clipboard access: show the text to copy by hand
-    const ta = document.createElement("textarea"); ta.value = t; ta.rows = 8; ta.setAttribute("aria-label", "Problem report");
-    $("problems").appendChild(ta); ta.select(); $("copied").textContent = "Select all and copy the text below.";
+    if (!reportBox) {
+      reportBox = document.createElement("textarea"); reportBox.rows = 8; reportBox.setAttribute("aria-label", "Problem report");
+      $("problems").appendChild(reportBox);
+    }
+    reportBox.value = t; reportBox.select(); text("copied", "Select all and copy the text below.");
   }
+};
+const clock = (t) => new Date(t * 1000).toLocaleTimeString();
+// one red line above every view; the list itself is in Diagnostics
+const renderProblems = (s) => {
+  const probs = s.problems || { count: 0, items: [] };
+  $("problems").hidden = !probs.count;
+  swap("problemList", probs.items.length
+    ? table(`<th>Time</th><th>Where</th><th>Problem</th>`, probs.items.slice().reverse().map((p) =>
+        `<tr><td class="min">${clock(p.t)}</td><td class="min">${esc(p.where)}</td><td>${esc(p.message)}</td></tr>`))
+    : `<p class="note">No problems since the detector started.</p>`);
+  if (!probs.count) return;
+  const last = probs.items[probs.items.length - 1];
+  text("problemsTitle", (probs.count === 1 ? "harvesting-dune hit a problem" : `harvesting-dune hit ${probs.count} problems`)
+    + (last ? ` (latest ${clock(last.t)}: ${last.message})` : "") + ". The companion still works. To get it fixed, press");
 };
 
 // -- search -----------------------------------------------------------------------------------
@@ -527,7 +664,10 @@ const ALIASES = {
   downed_ships: ["ship", "crashed ship", "ship crash"], shipwrecks: ["ship", "wreck", "crashed shipwrecks", "great house parts"],
   wrecks: ["vehicle wreck", "thopter wreck", "buggy wreck", "ornithopter wreck"], cages: ["loot cage", "rare cage", "container"],
   cages_ultra: ["loot cage", "ultra cage"], spice: ["melange", "spice field"], spice_large: ["big spice field"],
+  chromium: ["chromium scraps", "chromium mass", "chromium"], brittlebush: ["plant fiber"],
 };
+// the short cue that tells look-alike searches apart
+const CUES = { downed_ships: "random, temporary", shipwrecks: "always there" };
 const score = (q, e) => {
   let best = fuzzy(q, e.name);
   for (const a of e.aliases) best = Math.max(best, fuzzy(q, a) * 0.95);
@@ -540,6 +680,7 @@ const MODES = { spice: [["spice", "All"], ["spice_large", "Large"], ["spice_medi
 const rowOf = (e) => e.under ? catalog.find((x) => x.key === e.under) || e : e;
 const targetName = (s) => { const e = catalog.find((x) => x.key === s.resource); return e ? e.name : s.itemInfo ? s.itemInfo.name : s.resource || "–"; };
 const openGroups = new Set();
+let autoOpened = "";  // the class of a newly picked target opens once; after that it stays the way you leave it
 // everything you can search for, map resources and looted items alike
 const refreshCatalog = (s) => {
   const sig = JSON.stringify([s.resources, s.itemGroups]);
@@ -547,229 +688,296 @@ const refreshCatalog = (s) => {
   catalogSig = sig;
   catalog = [];
   for (const [k, n, g] of s.resources || []) catalog.push({ key: k, name: n, group: g || "Other", kind: "res", aliases: ALIASES[k] || [], under: UNDER[k] });
-  for (const g of s.itemGroups || []) for (const [k, n, c, ships, chance] of g.items)
-    catalog.push({ key: k, name: n, group: g.group, kind: "item", here: c, ships, chance, aliases: [] });
+  for (const g of s.itemGroups || []) for (const [k, n, c, ships, chance, how] of g.items)
+    catalog.push({ key: k, name: n, group: g.group, kind: "item", here: c, ships, chance, how, aliases: [] });
 };
-const whereText = (e) => e.kind !== "item" ? "" : e.here ? plural(e.here, "place") + " here" : e.ships ? "downed ships" : "not on this map";
+// an item nothing drops on any map: how you get it instead
+const HOW = { made: "made, not looted", recycled: "recycled, not looted", sold: "vendors only", none: "no known source" };
+const whereText = (e) => e.kind !== "item" ? "" : e.here ? plural(e.here, "place") + " here" : e.ships ? "downed ships"
+  : HOW[e.how] || "not on this map";
+const metaText = (e) => e.kind !== "item" ? CUES[e.key] || ""
+  : [whereText(e) + (e.here && e.ships ? " + downed ships" : ""), e.chance ? "chance find" : ""].filter(Boolean).join(" · ");
 const splitHtml = (e, s, withGroup) => {
   const modes = MODES[e.key].filter(([k]) => catalog.some((x) => x.key === k));
   const on = modes.some(([k]) => k === s.resource);
-  return `<div class="pick split" role="group" aria-label="${esc(e.name)}" data-on="${on}">` + CHECK + `<span class="pick-name">${esc(e.name)}</span>`
-    + `<span class="modes">${modes.map(([k, l]) => `<button type="button" data-pick="${esc(k)}" aria-pressed="${k === s.resource}">${l}</button>`).join("")}</span>`
-    + `<span class="pick-meta">${withGroup ? esc(e.group) : ""}</span></div>`;
+  return `<div class="pick split" role="group" aria-label="${esc(e.name)}" data-on="${on}"><span class="n">${esc(e.name)}</span>`
+    + `<span class="m">${withGroup ? esc(e.group) + " · " : ""}fields</span>`
+    + `<span class="modes">${modes.map(([k, l]) => `<button type="button" data-pick="${esc(k)}" aria-pressed="${k === s.resource}">${l}</button>`).join("")}</span></div>`;
 };
 const pickHtml = (e, s, withGroup) => {
   if (MODES[e.key]) return splitHtml(e, s, withGroup);
   const on = e.key === s.resource;
-  // drops only on other maps: dimmed, but still pickable, so its card shows where it drops
+  // drops only on other maps: dimmed, but still pickable, so the target panel shows where it drops
   const far = e.kind === "item" && !e.here && !e.ships && !on;
-  const meta = [withGroup ? e.group : "", whereText(e)].filter(Boolean).join(" · ");
-  const tags = (e.ships && e.here ? `<span class="tag">ships</span>` : "") + (e.chance ? `<span class="tag chance">chance</span>` : "");
-  const title = e.kind !== "item" ? "" : far ? "Not on this map. Pick it to see where it drops" : e.here && e.ships ? `${e.here} places drop it on this map, and downed ships` : e.here ? `${e.here} places drop it on this map` : "Drops from downed ships";
-  return `<button type="button" class="pick${far ? " far" : ""}" data-pick="${esc(e.key)}" aria-pressed="${on}"${title ? ` title="${esc(title)}"` : ""}>`
-    + CHECK + `<span class="pick-name">${esc(e.name)}</span><span class="pick-meta">${esc(meta)}${tags}</span></button>`;
+  // the class list is narrow: one short word on the right; a search match says more
+  const meta = withGroup ? [e.group, metaText(e)].filter(Boolean).join(" · ")
+    : e.kind !== "item" ? "" : e.here ? `${e.here} here` : e.ships ? "ships" : "";
+  return `<button type="button" class="pick${far ? " far" : ""}" data-pick="${esc(e.key)}" aria-pressed="${on}">`
+    + `<span class="n">${esc(e.name)}</span><span class="m">${esc(meta)}</span></button>`;
 };
 const matchesHtml = (s, q) => {
   const rows = new Map();  // a size mode found by its own words still shows its family's one row
   catalog.map((e) => [score(q, e), e]).filter(([sc]) => sc >= MATCH).sort((a, b) => b[0] - a[0])
     .forEach(([sc, e]) => { const r = rowOf(e); if (!rows.has(r.key)) rows.set(r.key, [sc, r]); });
   const found = [...rows.values()].slice(0, 12);
-  if (!found.length) return `<p class="empty">No match for &ldquo;${esc(q)}&rdquo;. Try another spelling, or clear the search to browse by class.</p>`;
-  return `<div class="picks" role="group" aria-label="Matches">${found.map(([, e]) => pickHtml(e, s, true)).join("")}</div>`;
+  if (!found.length) return `<p class="note">No match for &ldquo;${esc(q)}&rdquo;. Try another spelling, or clear the search to browse.</p>`;
+  // the first match carries an id: Enter picks it, the down arrow moves to it
+  return `<div class="picks" role="group" aria-label="Matches">${found.map(([, e]) => pickHtml(e, s, true)).join("")}</div>`
+    .replace("data-pick=", 'id="firstMatch" data-pick=');
 };
 const browseHtml = (s) => {
   const groups = new Map();
   for (const e of catalog) { if (e.under) continue; if (!groups.has(e.group)) groups.set(e.group, []); groups.get(e.group).push(e); }
   return [...groups.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([g, es]) => {
-    const items = es[0].kind === "item";
-    const here = es.filter((e) => e.here || e.ships).length;
-    const target = catalog.find((e) => e.key === s.resource && rowOf(e).group === g);
-    return `<details class="grp" data-grp="${esc(g)}"${openGroups.has(g) ? " open" : ""}><summary><span class="dot" style="--c:${groupColor(g)}"></span>${esc(g)}`
-      + `<span class="count">${target ? CHECK + " " + esc(target.name) + " · " : ""}${items ? `${here} of ${es.length} drop on this map` : es.length}</span><span class="chev" aria-hidden="true"></span></summary>`
-      + `<div class="picks">${es.map((e) => pickHtml(e, s)).join("")}</div></details>`;
+    const rows = `<div class="picks">${es.map((e) => pickHtml(e, s)).join("")}</div>`;
+    // map resources are a short list and stay open; a class of looted items is long and opens on a click
+    if (es[0].kind !== "item") return `<div class="grp"><div class="grp-h">${esc(g)}</div>${rows}</div>`;
+    const here = es.filter((e) => e.here || e.ships).length, target = es.find((e) => e.key === s.resource);
+    if (target && autoOpened !== s.resource) { autoOpened = s.resource; openGroups.add(g); }
+    return `<details class="grp" data-grp="${esc(g)}"${openGroups.has(g) ? " open" : ""}><summary><span class="grp-h">${esc(g)}</span>`
+      + ` <span class="note">${here} of ${es.length} drop here</span></summary>${rows}</details>`;
   }).join("");
 };
 // the runner stops crawling once a crawl finished, even one that found nothing; an older detector sends only the count
 const indexState = (ix, count) => !ix || (ix.builtAt === undefined ? !ix[count] : ix.builtAt == null) ? "building" : ix[count] ? "ready" : "empty";
+// the list is a pane of its own height: say so while part of it is below the edge
+const markMore = () => { const b = $("browse"); $("browseMore").hidden = !(b.scrollHeight - b.scrollTop > b.clientHeight + 1); };
+$("browse").onscroll = markMore;
+window.addEventListener("resize", markMore);
 const renderSearch = (s) => {
   const q = query.trim();
   const ix = indexState(s.itemIndex, "items");
-  const building = ix === "building" ? `<p class="empty">Building the material index from gaming.tools (about 30 s, once a week)&hellip; Map resources can be searched now.</p>`
-    : ix === "empty" ? `<p class="empty">gaming.tools listed no lootable materials; the next try is within a week. Map resources can be searched now.</p>` : "";
+  const wait = ix === "building" ? `<p class="note">Parts and materials are still loading from gaming.tools (about 30 s, once a week). Map resources work now.</p>`
+    : ix === "empty" ? `<p class="note">gaming.tools listed no parts or materials; the next try is within a week. Map resources work now.</p>` : "";
   swap("matches", q ? matchesHtml(s, q) : "");
-  swap("browse", q ? "" : building + browseHtml(s));
+  swap("browse", q ? "" : browseHtml(s) + wait);
+  text("findCount", plural(catalog.length, "target"));
+  markMore();
 };
 $("q").oninput = (e) => { query = e.target.value; if (lastSnap) renderSearch(lastSnap); };
 $("q").onkeydown = (e) => {
-  if (e.key === "Enter") { const b = $("matches").querySelector("[data-pick]:not(:disabled)"); if (b) { e.preventDefault(); pick(b.dataset.pick); } }
-  else if (e.key === "Escape") { if (query) { e.preventDefault(); query = $("q").value = ""; renderSearch(lastSnap); } }
-  else if (e.key === "ArrowDown") { const b = $("matches").querySelector("[data-pick]:not(:disabled)"); if (b) { e.preventDefault(); b.focus(); } }
+  const b = query.trim() ? $("firstMatch") : null;
+  if (e.key === "Enter") { if (b) { e.preventDefault(); pick(b.dataset.pick); } }
+  else if (e.key === "Escape") { if (query) { e.preventDefault(); query = $("q").value = ""; if (lastSnap) renderSearch(lastSnap); } }
+  else if (e.key === "ArrowDown") { if (b) { e.preventDefault(); b.focus(); } }
 };
 // remember which classes you opened while browsing (toggle does not bubble: capture it)
 document.addEventListener("toggle", (ev) => {
   const d = ev.target;
-  if (d.classList && d.classList.contains("grp")) { d.open ? openGroups.add(d.dataset.grp) : openGroups.delete(d.dataset.grp); }
+  if (d.classList && d.classList.contains("grp")) { d.open ? openGroups.add(d.dataset.grp) : openGroups.delete(d.dataset.grp); markMore(); }
 }, true);
 
-// -- current target ---------------------------------------------------------------------------
+// -- the target: where to go ------------------------------------------------------------------
+const WORLDS = { deepdesert_1: "Deep Desert", survival_1: "Hagga Basin", polarcap_1: "Polar Sink" };
+const SOURCE_GROUPS = [["ships", "Downed ships (random, temporary)"], ["wreck", "Fixed shipwrecks (always there)"], ["fixed", "Containers &amp; corpses"]];
+const sourceRows = (info) => SOURCE_GROUPS.flatMap(([w, title]) => {
+  const ks = info.sources.filter((k) => (k.where || "fixed") === w);
+  return !ks.length ? [] : [`<tr class="sec-row"><td colspan="6">${title}</td></tr>`, ...ks.map((k) => `<tr><td>${esc(k.name)}</td>`
+    + `<td class="num">${w === "ships" ? (k.count ? k.count + " seen" : "none seen yet") : k.count}</td><td class="num">${pct(k.bestChance)}</td>`
+    + `<td class="num">&times;${k.min === k.max ? k.min : k.min + "&ndash;" + k.max}</td><td class="num">${k.expected != null ? k.expected : ""}</td><td class="num">${dist(k.nearestM)}</td></tr>`)];
+});
+// what an item is made or recycled from: each ingredient you can search for is a button that searches it
+const ingredientsBox = (title, list) => !(list || []).length ? "" : box(title, "click one to search for it",
+  `<div class="picks">${list.map((i) => i.key ? `<button type="button" class="pick" data-pick="${esc(i.key)}"><span class="n">${esc(i.name)}</span></button>`
+    : `<span class="pick far"><span class="n">${esc(i.name)}</span></span>`).join("")}</div>`);
+// where a looted item drops: on this map, in other regions, as a reward, at a vendor; one panel each
+const itemHtml = (info, farmHere) => box("Where it drops on this map", "chance per container", (info.sources.length
+    ? table(`<th>Drops from</th><th class="num">Places</th><th class="num">Best chance</th><th class="num">Amount</th><th class="num">Avg each</th><th class="num">Nearest</th>`, sourceRows(info))
+    : `<p class="note">${farmHere ? "Drops in chests here: see Farm routes below." : "It does not drop anywhere on this map."}</p>`)
+  + (info.chance ? `<p class="warn">${info.via === "schematic" ? "Chance find (its schematic drops)." : "Chance find."} Gold rings = likely places.</p>` : ""))
+  + ((info.elsewhere || []).length ? box("Elsewhere", "", table(`<th>Map</th><th>Source</th><th class="num">Best chance</th><th class="num">Places</th>`,
+      info.elsewhere.map((x) => `<tr><td>${esc(x.region)}</td><td>${esc(x.source)}</td><td class="num">${pct(x.bestChance)}</td><td class="num">${x.places}</td></tr>`))) : "")
+  + ingredientsBox("Made from", info.madeFrom) + ingredientsBox("Recycled from", info.recycledFrom)
+  + ((info.reward || []).length ? box("Contract reward", "", `<p>${info.reward.map(esc).join(" &middot; ")}</p>`) : "")
+  + (info.vendors.length ? box(info.via === "schematic" ? "Schematic sold by" : "Sold by", "",
+      table(`<th>Vendor</th><th>Price</th>`, info.vendors.map((v) => `<tr><td>${esc(v.name)}</td>`
+        + `<td>${esc(v.price?.toLocaleString() ?? "?")} Solari${v.stock ? ", " + esc(v.stock) + " in stock" : ""}</td></tr>`))) : "");
+// the big number: metres to the best place you can reach
+const bigDist = (best) => !best ? ["–", "no reachable place yet"]
+  : best.distance_m < 10000 ? [best.distance_m.toLocaleString("en-US"), "m to the best place"] : [(best.distance_m / 1000).toFixed(1), "km to the best place"];
+// a place's detail is "what · trip · zone · note": the trip has its own column, the zone and the note too
+const TRIP_PART = /round trip$/, ZONE_PART = /^[A-Z]\d* (PvP|PvE)\b/;
+const splitDetail = (d) => {
+  const parts = String(d || "").split(" · ").filter((p) => !TRIP_PART.test(p));
+  const zi = parts.findIndex((p) => ZONE_PART.test(p));
+  return zi < 0 ? [parts.join(" · "), "", ""] : [parts.slice(0, zi).join(", "), parts[zi], parts.slice(zi + 1).join("; ")];
+};
+const readout = (pairs) => pairs.filter(([, v]) => v !== "" && v != null).map(([k, v]) => `<div><span>${k}</span><strong>${v}</strong></div>`).join("");
 const renderTarget = (s) => {
   const e = catalog.find((x) => x.key === s.resource);
-  const info = s.itemInfo;
-  text("tName", targetName(s));
+  const info = s.itemInfo, areas = s.areas || [], z = s.zones || {};
+  const name = targetName(s);
+  text("tName", name); text("fName", name);
   const farmHere = (s.farmRoutes || []).some((r) => r.here);  // the item data may lag: a farm route here still drops it
-  text("tMeta", [e ? e.group : info ? info.group : "", e ? (farmHere && !e.here ? "farm route here" : whereText(e)) : ""].filter(Boolean).join(" · "));
-  const best = (s.areas || []).find((a) => a.feasible);
-  const tone = !s.enabled ? "" : best ? "good" : "warn";
-  const rows = [["Status", `<span class="chip ${tone}"><span class="dot"></span><span>${esc(s.status)}</span></span>`]];
-  if (best) rows.push(["Best place", `${esc(dist(best.distance_m))} &middot; ${esc(best.detail)}`]);
-  if (s.hotspot) rows.push(["Hotspot", `${esc(s.hotspot.cell)} (${esc(s.hotspot.zone)}, ${s.hotspot.nodes} nodes)`]);
-  swap("tFacts", rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join(""));
-  text("vehNote", s.vehicleOverride ? `detected ${s.vehicle}` : `planning ${s.planVehicle}`);
-  if (idle($("veh"))) $("veh").value = s.vehicleOverride || "auto";
-  $("toggle").checked = !!s.enabled;
-  // where a looted item drops
-  swap("itemInfo", !info ? "" : (info.sources.length
-      ? `<div class="table-wrap"><table class="data"><thead><tr><th>Drops from</th><th class="num">Places</th><th class="num">Best chance</th><th class="num">Amount</th><th class="num">Avg each</th><th class="num">Nearest</th></tr></thead><tbody>`
-        + [["ships", "Downed ships (random, temporary)"], ["wreck", "Fixed shipwrecks (always there)"], ["fixed", "Containers &amp; corpses"]].map(([w, title]) => {
-            const ks = info.sources.filter((k) => (k.where || "fixed") === w);
-            if (!ks.length) return "";
-            return `<tr class="sec-row"><td colspan="6">${title}</td></tr>` + ks.map((k) => `<tr><td>${esc(k.name)}</td>`
-              + `<td class="num">${w === "ships" ? (k.count ? k.count + " seen" : "none seen yet") : k.count}</td><td class="num">${pct(k.bestChance)}</td>`
-              + `<td class="num">&times;${k.min === k.max ? k.min : k.min + "&ndash;" + k.max}</td><td class="num">${k.expected != null ? k.expected : ""}</td><td class="num">${dist(k.nearestM)}</td></tr>`).join("");
-          }).join("")
-        + `</tbody></table></div>`
-      : `<p class="note">${farmHere ? "Drops in chests here: see Farm route." : "It does not drop anywhere on this map."}</p>`)
-    + (info.chance ? `<p class="note" style="margin-top:var(--s2);color:var(--warn)">${info.via === "schematic" ? "Chance find (its schematic drops)." : "Chance find."} Gold rings = likely places.</p>` : "")
-    + ((info.elsewhere || []).length ? `<div class="table-wrap" style="margin-top:var(--s3)"><table class="data"><thead><tr><th>Other regions</th><th>Source</th><th class="num">Best chance</th><th class="num">Places</th></tr></thead><tbody>`
-      + info.elsewhere.map((x) => `<tr><td>${esc(x.region)}</td><td>${esc(x.source)}</td><td class="num">${pct(x.bestChance)}</td><td class="num">${x.places}</td></tr>`).join("") + `</tbody></table></div>` : "")
-    + ((info.reward || []).length ? `<p class="note" style="margin-top:var(--s2)">Contract reward: ${info.reward.map(esc).join(" &middot; ")}</p>` : "")
-    + (info.vendors.length ? `<p class="note" style="margin-top:var(--s2)">${info.via === "schematic" ? "Schematic sold by" : "Sold by"}: ${info.vendors.map((v) => `${esc(v.name)} (${esc(v.price?.toLocaleString() ?? "?")} Solari${v.stock ? ", " + esc(v.stock) + " in stock" : ""})`).join(" &middot; ")}</p>` : ""));
+  const meta = [e ? e.group : info ? info.group : "", e ? (farmHere && !e.here ? "farm route here" : whereText(e)) : ""].filter(Boolean).join(" · ");
+  text("tMeta", meta); text("fMeta", meta);
+  const best = areas.find((a) => a.feasible);
+  const [big, unit] = bigDist(best);
+  text("tBig", big); text("tBigUnit", unit); text("fBig", big); text("fBigUnit", unit);
+  text("tRanked", areas.length ? `${plural(areas.length, "place")} ranked${s.scoreMs == null ? "" : ` in ${s.scoreMs} ms`}` : "");
+  swap("tRead", readout([["Round trip", best ? esc(trip(best.trip_s)) : ""], ["Zone", best ? esc(splitDetail(best.detail)[1]) : ""],
+    ["Height", s.targetLevel ? esc(s.targetLevel) : ""], ["Expected", best && best.expected != null ? amount(best.expected) : ""],
+    ["Richest square", s.hotspot ? esc(`${s.hotspot.cell} ${s.hotspot.zone || ""}`.trim()) : ""],
+    ["You are in", z.here ? esc(`row ${z.here}`) : esc(s.worldName || "")]]));
+  swap("fRead", readout([["Round trip", best ? esc(trip(best.trip_s)) : ""], ["Places", String(areas.filter((a) => a.feasible).length)],
+    ["Expected", best && best.expected != null ? amount(best.expected) : ""]]));
+  const facts = [];
+  // a cage in a cave or up a cliff is right on the map, yet there is nothing to see where the line ends
+  if (s.targetLevel && best) facts.push(["Best place", `<strong class="warn">${dist(best.distance_m)} away, ${esc(s.targetLevel)} you</strong>`
+    + ` <span class="note">not at ground level: look for the way ${s.targetLevel.endsWith("below") ? "down" : "up"}</span>`]);
+  if (s.hotspot) facts.push(["Hotspot", `${esc(s.hotspot.cell)} (${esc(s.hotspot.zone)}, ${plural(s.hotspot.nodes, "node")}) <span class="note">the richest map square for this target</span>`]);
+  swap("tFacts", kv(facts));
+  text("placesNote", s.enabled && s.minimap && s.minimap.linesActive ? `${meta ? ", " : ""}the minimap line leads to place 1` : "");
+  let n = 0;
+  const zoned = areas.some((a) => a.feasible && splitDetail(a.detail)[1]);
+  const places = areas.length
+    ? table(`<th class="num">#</th><th class="num">Distance</th><th>What is there</th><th class="num">Trip</th>${zoned ? "<th>Zone</th><th>Note</th>" : ""}`, areas.map((a, i) => {
+        const [what, zone, note] = a.feasible ? splitDetail(a.detail) : ["out of reach: " + a.reasons.join("; "), "", ""];
+        return `<tr${!a.feasible ? ` class="no"` : !i ? ` class="best"` : ""}>`
+          + `<td class="num">${a.feasible ? ++n : "&ndash;"}</td><td class="num">${dist(a.distance_m)}</td>`
+          + `<td${a.feasible ? ` class="nw"` : ""}>${esc(what)}</td><td class="num">${a.feasible ? esc(trip(a.trip_s)) : ""}</td>`
+          + (zoned ? `<td class="nw">${esc(zone)}</td><td class="note">${esc(note)}</td>` : "") + `</tr>`;
+      }))
+    : `<p class="note">No places for this target here yet.</p>`;
+  swap("places", places);
+  swap("fPlaces", places);
+  swap("itemInfo", info ? itemHtml(info, farmHere) : "");
 };
 
 // farm route: the item's routes in one table; the route you are on, its line and its buttons above it
 const placeName = ([id, name, mission]) => WORLDS[id] || name || (mission ? "instance (Landsraad mission)" : "instance");
+const farmFacts = (r) => [plural(r.sites, "site"), r.chests == null ? "chests change weekly" : plural(r.chests, "chest"),
+  r.resetMin == null ? "reset time unknown" : `resets after ${r.resetMin} min`, `confidence: ${r.confidence}`,
+  r.distanceM == null ? "" : `${dist(r.distanceM)} from you`].filter(Boolean).join(" · ");
 const renderFarm = (s) => {
   const rows = s.farmRoutes || [], f = s.farm;
-  const head = !f ? "" : `<p><b>${esc(f.line)}</b>${f.notice ? `<br><span class="note">${esc(f.notice)}</span>` : ""}</p>`
-    + `<div class="actions"><button type="button" data-farm="route_skip" title="Ctrl+Alt+N">Next stop</button>`
-    + `<button type="button" data-farm="route_repeat" aria-pressed="${!!f.repeat}">Repeat this site</button>`
+  const head = !f ? "" : `<p><strong>${esc(f.line)}</strong>${f.notice ? ` <span class="note">${esc(f.notice)}</span>` : ""}</p>`
+    + `<div class="row"><button type="button" data-farm="route_skip" title="Ctrl+Alt+N">Next stop</button>`
+    + `<label class="ck"><input type="checkbox" data-farm="route_repeat"${f.repeat ? " checked" : ""}>Repeat this site</label>`
     + `<button type="button" data-farm="route_stop">Stop route</button></div>`;
-  const table = !rows.length ? "" : `<div class="table-wrap"><table class="data"><thead><tr><th>Farm route</th><th>World</th><th class="num">Sites</th>`
-    + `<th class="num">Chests</th><th class="num">Reset</th><th>Confidence</th><th class="num">From you</th><th></th></tr></thead><tbody>`
-    + rows.map((r) => `<tr${f && f.id === r.id ? ` class="sel"` : ""}><td>${esc(r.name)}${r.note ? ` <span class="note">${esc(r.note)}</span>` : ""}</td>`
-      + `<td>${esc((r.worlds || []).map(placeName).join(", "))}</td><td class="num">${r.sites}</td>`
-      + `<td class="num">${r.chests ?? "weekly"}</td>`
-      + `<td class="num">${r.resetMin == null ? "unknown" : r.resetMin + " min"}</td><td>${esc(r.confidence)}</td><td class="num">${dist(r.distanceM)}</td>`
-      + `<td>${f && f.id === r.id ? "" : `<button type="button" data-route="${esc(r.id)}">Start</button>`}</td></tr>`).join("")
-    + `</tbody></table></div>`;
-  swap("farm", head + table);
+  const list = !rows.length ? "" : table(`<th>Farm route</th><th>World</th><th></th>`,
+    rows.map((r) => `<tr${f && f.id === r.id ? ` class="sel"` : ""}><td>${esc(r.name)}${r.note ? ` <span class="note">${esc(r.note)}</span>` : ""}</td>`
+      + `<td>${esc((r.worlds || []).map(placeName).join(", "))}</td>`
+      + `<td class="num">${f && f.id === r.id ? "you are on it" : `<button type="button" data-route="${esc(r.id)}">Start</button>`}</td></tr>`
+      + `<tr class="more"><td colspan="3" class="note">${esc(farmFacts(r))}</td></tr>`));
+  $("farmPanel").hidden = !(rows.length || f);
+  swap("farm", rows.length || f ? head + list : "");
 };
 
-// -- sections ---------------------------------------------------------------------------------
-const renderMinimap = (s) => {
-  const mm = s.minimap;
+// what the ranking plans with: the vehicle, the place you return to, cells you marked impassable
+const renderPlan = (s) => {
+  const choices = s.vehicleChoices || ["auto", s.vehicleOverride].filter(Boolean);  // an older detector sends no list
+  swap("veh", choices.map((v) => `<option>${esc(v)}</option>`).join(""));
+  if (idle($("veh"))) $("veh").value = s.vehicleOverride || "auto";
+  const now = !s.vehicle ? "" : s.vehicle === "foot" ? "you are on foot now" : `you are in a ${s.vehicle} now`;
+  text("vehNote", s.vehicleOverride ? `Plans for the ${s.planVehicle}, your choice${now ? ` (${now})` : ""}.`
+    : s.planVehicle === s.vehicle ? `Automatic: plans for the ${s.planVehicle}, detected from how you move.`
+    : `Automatic: plans for the ${s.planVehicle}${now ? ` (${now})` : ""}.`);
+  const b = s.base, p = s.pose;
+  text("baseNote", !b ? "No base on this map: trips are timed back to where you are."
+    : `Base set${p ? `, ${dist(Math.round(Math.hypot(b[0] - p.x, b[1] - p.y) / 100))} from you` : ""}: trips are timed back to it.`);
+  text("blockNote", `Block marks the spot where you stand as impassable for the ${s.planVehicle}.`);
+};
+
+// -- settings: on the map, the minimap, Deep Desert rules, what was learned --------------------
+const renderMap = (s) => {
+  const mm = s.minimap, z = s.zones || {};
+  $("toggle").checked = !!s.enabled;
   $("lines").checked = mm.lines;
   if (idle($("maxKm"))) $("maxKm").value = s.maxKm ?? 0;
-  text("linesNote", !mm.lines ? "Off: all ticked resources show, no lines."
-    : mm.linesActive ? "One resource at a time. Cyan = best, thin = next best."
-    : `Tick exactly one resource to get lines (${mm.visibleCount} shown).`);
-  // with lines on the minimap follows the target: the ticks matter only while lines are off (or wait for one tick)
-  const ticks = !mm.lines || !mm.linesActive;
-  $("mm").hidden = !ticks;
-  $("mmOne").hidden = ticks;
-  text("mmOne", ticks ? "" : `Minimap shows: ${targetName(s)}`);
-  swap("mm", byGroup(mm.items, 3).map(([g, rows]) =>
-    `<div class="mm-grp"><div class="mm-head"><span class="dot" style="--c:${groupColor(g)}"></span>${esc(g)}</div><div class="ticks">`
-    + rows.map(([k, n, shown]) => `<label class="tick"><input type="checkbox" data-mm="${esc(k)}"${shown ? " checked" : ""}> ${esc(n)}</label>`).join("")
+  swap("linesRow", (z.rows || [z.linesFromRow || "A"]).map((r, i) =>
+    `<option value="${esc(r)}">${esc(r)}, ${i ? plural(i, "row") + " in" : "at the entrance"}</option>`).join(""));
+  if (idle($("linesRow"))) $("linesRow").value = z.linesFromRow || "A";
+  const waiting = mm.lines && !mm.linesActive;
+  text("linesNote", !mm.lines ? "off: every ticked resource shows, without lines"
+    : waiting ? `waiting: the minimap shows ${plural(mm.visibleCount, "resource")}` : "thick line to the best place");
+  $("linesNote").className = waiting ? "warn" : "note";
+  // The tick boxes only filter the minimap, so they exist only while lines are off: the target has one place, the
+  // Find view. With lines on the minimap is the target alone; older settings can leave more showing, and
+  // picking the target again puts that right.
+  $("mm").hidden = mm.lines;
+  text("mmOne", !mm.lines ? "What you tick here. The big map is not affected."
+    : waiting ? `${plural(mm.visibleCount, "resource")}: pick your target under Find a target to show only that one.`
+    : `Only your target, ${targetName(s)}, while lines are on. Turn lines off to pick more.`);
+  swap("mm", byGroup(mm.items, 3).map(([g, rows]) => `<div class="mm-grp"><div class="grp-h">${esc(g)}</div><div class="ticks">`
+    + rows.map(([k, n, shown]) => `<label class="ck"><input type="checkbox" data-mm="${esc(k)}"${shown ? " checked" : ""}>${esc(n)}</label>`).join("")
     + `</div></div>`).join(""));
-  swap("mmx", (mm.extras || []).map(([k, n, shown]) => `<label class="tick"><input type="checkbox" data-mmx="${esc(k)}"${shown ? " checked" : ""}> ${esc(n)}</label>`).join(""));
-  text("sum-mm", `${!mm.lines ? "lines off" : mm.linesActive ? "lines on" : "lines waiting"} · ${mm.visibleCount} of ${mm.items.length} resources shown · ${s.maxKm ? `max ${s.maxKm} km` : "no distance limit"}`);
+  swap("mmx", (mm.extras || []).map(([k, n, shown]) => `<label class="ck"><input type="checkbox" data-mmx="${esc(k)}"${shown ? " checked" : ""}>${esc(n)}</label>`).join(""));
 };
 const renderDesert = (s) => {
   const z = s.zones;
   if (!z) return;
+  const rows = z.rows || [z.lastPveRow];
+  swap("pveRow", rows.map((r) => `<option>${esc(r)}</option>`).join(""));
   if (idle($("pveRow"))) $("pveRow").value = z.lastPveRow;
-  if (idle($("linesRow"))) $("linesRow").value = z.linesFromRow || "A";
   if (idle($("pvpYield"))) $("pvpYield").value = z.pvpYield;
   $("pvpOnly").checked = z.pvpOnly;
-  const here = z.here || "not in the Deep Desert";
-  text("zoneHere", here);
-  text("sum-dd", `${here}${z.pvpOnly ? " · PvP only" : ""} · PvE rows A to ${z.lastPveRow} · lines from row ${z.linesFromRow || "A"} · PvP yield ×${z.pvpYield}`);
+  $("pvpYield").disabled = z.pvpOnly;
+  text("zoneHere", z.here ? `you are in row ${z.here}` : "you are not in the Deep Desert");
+  text("pveNote", `A to ${z.lastPveRow} are PvE`);
+  text("yieldNote", z.pvpOnly ? "not used while you only go into PvP rows" : "times the PvE amount");
+  const pve = rows.indexOf(z.lastPveRow), from = rows.indexOf(z.linesFromRow || rows[0]), here = String(z.here || "").split(" ")[0];
+  swap("ddRows", z.rows ? table(`<th>Row</th><th>Rules</th><th>Lines</th><th></th>`, rows.map((r, i) => `<tr${r === here ? ` class="sel"` : ""}>`
+    + `<td${r === here ? ` class="acc"` : ""}>${esc(r)}</td><td>${i <= pve ? (z.pvpOnly ? "PvE, skipped" : "PvE") : `PvP, x${esc(z.pvpYield)}`}</td>`
+    + `<td>${i >= from ? "drawn" : "not drawn"}</td><td>${r === here ? "you are here" : ""}</td></tr>`)) : "");
 };
+const renderLearned = (s) => {
+  const l = s.learned || {};
+  swap("sLearned", kv([["Time per node", l.secondsPerNode == null ? "&ndash;" : `<span class="num">${esc(l.secondsPerNode)} s</span>`],
+    ["Pace samples", `<span class="num">${esc(l.paceSamples ?? 0)}</span> of 5`],
+    ["Map grid", l.gridFitted ? "fitted from this map's markers" : "built-in fallback"],
+    ["Detection range", s.detectionRangeM ? `<span class="num">${esc(s.detectionRangeM)} m</span>` : "learning&hellip;"],
+    ["Mined by you", s.mined && s.mined.count ? `${plural(s.mined.count, "node")}, back in ~${Math.max(0, s.mined.nextBackMin)} min` : "none right now"]]));
+};
+
+// -- around you -------------------------------------------------------------------------------
+const shipState = (x) => x.gone ? "gone (a worm took it)" : x.emptied ? "emptied" : x.loaded ? "in view" : "remembered";
 const renderShips = (s) => {
   const ships = s.ships || [];
-  swap("shipList", (ships.length
-    ? `<ul>${ships.map((x) => `<li>${dist(x.distanceM)} &middot; ${x.ageMin} min ago &middot; ${x.gone ? "gone (a worm took it)" : x.emptied ? "emptied" : x.loaded ? "in view" : "remembered"}${x.zone ? " &middot; " + esc(x.zone) : ""}</li>`).join("")}</ul>`
-    : `<p class="note">None seen by you yet.</p>`)
-    + (s.shipsReported ? `<p class="note">${plural(s.shipsReported, "more")} reported by other players (not confirmed).</p>` : ""));
+  const where = (rows) => rows.some((x) => x.zone);  // rows and PvP / PvE exist only in the Deep Desert
+  swap("shipList", ships.length
+    ? table(`<th class="num">Distance</th>${where(ships) ? "<th>Zone</th>" : ""}<th>State</th><th>First seen</th>`, ships.map((x) => `<tr${x.gone || x.emptied ? ` class="no"` : ""}>`
+        + `<td class="num">${dist(x.distanceM)}</td>${where(ships) ? `<td>${esc(x.zone || "")}</td>` : ""}<td>${shipState(x)}</td><td class="nw">${x.ageMin} min ago</td></tr>`))
+    : `<p class="note">None seen by you yet. The game shows one once you are within about 0.5 to 0.9 km.</p>`);
+  text("sum-ships", `${ships.length} seen` + (s.shipsReported ? `, ${s.shipsReported} more reported by other players, not confirmed` : ""));
   const wrecks = (s.shipwrecks || []).slice().sort((a, b) => (a.distanceM ?? 1e12) - (b.distanceM ?? 1e12));
   swap("wreckList", wrecks.length
-    ? `<ul>${wrecks.slice(0, 6).map((w) => `<li>${esc(w.name)} &middot; ${dist(w.distanceM)}${w.zone ? " &middot; " + esc(w.zone) : ""}</li>`).join("")}</ul>`
-      + (wrecks.length > 6 ? `<p class="note">+${wrecks.length - 6} more on this map</p>` : "")
+    ? table(`<th>Name</th><th class="num">Distance</th>${where(wrecks) ? "<th>Zone</th>" : ""}`, wrecks.slice(0, 12).map((w) =>
+        `<tr><td>${esc(w.name)}</td><td class="num">${dist(w.distanceM)}</td>${where(wrecks) ? `<td>${esc(w.zone || "")}</td>` : ""}</tr>`))
     : `<p class="note">Read from the companion's map once it is open.</p>`);
-  text("sum-ships", `${plural(ships.length, "downed ship")} seen · ${s.shipsReported || 0} reported · ${plural(wrecks.length, "fixed shipwreck")}`);
-};
-const dropRow = (d) => `<tr class="${d.special ? "special" : ""}">`
-  + `<td><img src="${cdn(d.icon)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></td>`
-  + `<td class="r-${esc(d.rarity)}">${esc(d.name)}${d.special && !d.schematic ? " &#9733;" : ""}${d.schematic ? " (schematic)" : ""}</td>`
-  + `<td class="num"><span class="bar" style="width:${Math.max(2, Math.round(d.chance * 60))}px"></span>${pct(d.chance)}</td>`
-  + `<td class="num">&times;${esc(d.min)}${d.min === d.max ? "" : "&ndash;" + esc(d.max)}</td></tr>`;
-const cageCard = (c) => `<div class="cage${c.kind === "Ultra Rare" ? " ultra" : ""}">`
-  + `<div class="cage-head"><span class="kind">${esc(c.kind)} cage</span><span>${c.distanceM} m away</span><span class="note">${lvl(c.heightM)}</span></div>`
-  + `<div class="note">` + (c.known
-      ? `${c.drops.length + c.moreDrops} possible items &middot; best rarity ${esc(c.bestRarity || "?")}`
-        + (c.specialChance ? ` &middot; <b style="color:var(--warn)">${pct(c.specialChance)} chance of a unique/schematic</b>` : "")
-      : "Not in the gaming.tools database for this location.") + `</div>`
-  + (c.known ? `<table class="data"><tbody>${c.drops.map(dropRow).join("")}`
-      + (c.moreDrops ? `<tr><td></td><td colspan="3" class="note">+${c.moreDrops} less likely items</td></tr>` : "")
-      + `</tbody></table>` : "")
-  + `</div>`;
-const renderLoot = (s) => {
-  const ix = indexState(s.lootIndex, "cages");
-  swap("cages", ix === "building"
-    ? `<p class="note">Building the loot index from gaming.tools (about 30 s, once a week)&hellip;</p>`
-    : ix === "empty" ? `<p class="note">gaming.tools listed no rare cages; the next try is within a week.</p>`
-    : s.loot.length ? s.loot.map(cageCard).join("") : `<p class="note">No rare or ultra-rare cages loaded around you right now.</p>`);
-  text("sum-loot", ix === "building" ? "building the loot index" : ix === "empty" ? "gaming.tools listed none" : s.loot.length ? `${plural(s.loot.length, "cage")} near you` : "none near you");
+  text("sum-wrecks", wrecks.length > 12 ? `, nearest 12 of ${wrecks.length}` : wrecks.length ? `, ${wrecks.length} on this map` : "");
 };
 const renderBlows = (s) => {
   const blows = s.blows || [];
   swap("blows", blows.length
-    ? `<ul style="margin:0;padding-left:18px">${blows.map((b) => `<li>${b.ageMin <= 20 ? `<span class="fresh">fresh</span> ` : ""}${esc(b.size)} field · ${b.ageMin} min ago` + (b.distanceM != null ? ` · ${dist(b.distanceM)} away` : "") + `</li>`).join("")}</ul>`
-    : `<p class="note">None yet.</p>`);
+    ? table(`<th>Field size</th><th class="num">Distance</th><th>Blew</th>`, blows.map((b) => `<tr><td>${esc(b.size)}</td><td class="num">${dist(b.distanceM)}</td>`
+        + `<td class="nw">${b.ageMin <= 20 ? `<span class="fresh">fresh</span> · ` : ""}${b.ageMin} min ago</td></tr>`))
+    : `<p class="note">No spice blow seen this cycle.</p>`);
   const fresh = blows.filter((b) => b.ageMin <= 20).length;
-  text("sum-blows", blows.length ? `${plural(blows.length, "blow")} this cycle${fresh ? ` · ${fresh} fresh` : ""}` : "none this cycle");
+  text("sum-blows", blows.length ? `${blows.length} this cycle${fresh ? `, ${fresh} fresh` : ""}` : "none this cycle");
 };
-const renderDiag = (s) => {
-  const facts = {
-    Activity: s.characterState || s.activity || "–",
-    "Tracked actors": s.tracked,
-    "Scan rows": `${s.scanRows}${s.scanStatus ? ` (HTTP ${s.scanStatus})` : ""}`,
-    "Stale entries hidden": s.stale,
-    "Mined by you (tracked)": s.mined && s.mined.count ? `${s.mined.count} nodes, hidden until they respawn; next back in ~${Math.max(0, s.mined.nextBackMin)} min` : "none right now",
-    "Detection range": s.detectionRangeM ? `${s.detectionRangeM} m` : "learning…",
-    "Ranking time": s.scoreMs == null ? "–" : `${s.scoreMs} ms`,
-  };
-  swap("facts", Object.entries(facts).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join(""));
-  let n = 0;
-  swap("rows", s.areas.length
-    ? s.areas.map((a) => `<tr class="${a.feasible ? "" : "no"}"><td class="rank">${a.feasible ? ++n : "–"}</td><td class="num">${a.distance_m ?? ""} m</td><td>${esc(a.feasible ? a.detail : a.reasons.join("; "))}</td></tr>`).join("")
-    : `<tr class="no"><td colspan="3">No areas for this resource here yet.</td></tr>`);
-  text("about", s.about ? `harvesting-dune ${s.about.version} · Python ${s.about.python} · ${s.about.platform} · page ${s.pageVersion || "?"}` : "");
-  text("sum-diag", `${plural(s.tracked, "actor")} tracked · ${plural(s.areas.length, "area")} ranked · ${s.scoreMs == null ? "no ranking yet" : `ranked in ${s.scoreMs} ms`}`);
-};
-const renderProblems = (s) => {
-  const probs = s.problems || { count: 0, items: [] };
-  $("problems").hidden = !probs.count;
-  if (!probs.count) return;
-  text("problemsTitle", probs.count === 1 ? "harvesting-dune hit a problem" : `harvesting-dune hit ${probs.count} problems`);
-  swap("problemList", probs.items.slice(-3).reverse().map((p) => `<li>${new Date(p.t * 1000).toLocaleTimeString()} &middot; ${esc(p.message)}</li>`).join(""));
+const dropRow = (d) => `<tr class="drop"><td class="r-${esc(d.rarity)}">${esc(d.name)}${d.schematic ? " (schematic)" : d.special ? " &#9733;" : ""}</td>`
+  + `<td class="num">${pct(d.chance)}</td><td>${esc(d.min)}${d.min === d.max ? "" : "&ndash;" + esc(d.max)}</td><td class="note">${esc(d.rarity)}</td></tr>`;
+// per cage one line of facts (a cage can be in a cave far under the map spot, so its height is always said), then
+// what it can drop, each item with its chance and amount
+const cageRow = (c, loading) => `<tr><td class="nw"><strong>${esc(c.kind)}</strong></td><td class="num">${dist(c.distanceM)}</td>`
+  + `<td class="nw${Math.abs(c.heightM) > 2 ? " acc" : ""}">${height(c.heightM)}</td>`
+  + `<td>${!c.known ? `<span class="note">${loading ? "what it drops is still loading" : "not in the gaming.tools database for this place"}</span>`
+      : plural(c.drops.length + c.moreDrops, "possible item") + (c.specialChance ? `, <span class="acc">${pct(c.specialChance)} chance of a unique or schematic</span>` : "")}</td></tr>`
+  + (c.known ? c.drops.map(dropRow).join("") + (c.moreDrops ? `<tr class="drop"><td colspan="4" class="note">+${c.moreDrops} less likely</td></tr>` : "") : "");
+const renderLoot = (s) => {
+  const ix = indexState(s.lootIndex, "cages"), loot = s.loot || [];
+  // the cages themselves come from the game: they are listed, with their height, whether or not the loot list is there
+  swap("cages", loot.length ? table(`<th>Cage</th><th class="num">Distance</th><th>Height</th><th>Can drop (chance, amount)</th>`,
+    loot.map((c) => cageRow(c, ix === "building"))) : `<p class="note">No rare cage near you right now.</p>`);
+  text("sum-loot", (loot.length ? `${loot.length} near you` : "none near you right now")
+    + (ix === "building" ? ", what cages drop is loading from gaming.tools (about 30 s, once a week)"
+      : ix === "empty" ? ", gaming.tools listed no cage loot; the next try is within a week" : ""));
 };
 
 // -- guild ------------------------------------------------------------------------------------
 // The key travels once, in the body of POST /sync/key: never in a URL, in storage or on the page.
 // All that is shown comes from s.peers; the browser never talks to the guild server.
-const WORLDS = { deepdesert_1: "Deep Desert", survival_1: "Hagga Basin" };
 const SYNC_ERRORS = { unreachable: "server unreachable, retrying", tls: "server identity check failed, retrying",
   "rate-limited": "server busy, retrying later", server: "server error, retrying" };
 const LIFETIME_S = { spice: 2700, blow: 2700, ship: 1800 };  // for a detector that sends no lifetimeS (docs/SYNC-PROTOCOL.md "Lifetimes")
@@ -796,7 +1004,7 @@ const typeName = (t) => String(t || "").replace(/(ore|rock|crystal|mass)$/, " $1
 const MARKER_KEY = { magnetiteore: "iron", azuriteore: "copper", bauxiteore: "aluminum", dolomiterock: "carbon", titaniumore: "titanium",
   stravidiumore: "stravidium", jasmiumore: "jasmium", erythriteore: "erythrite", basaltore: "basalt", rhyoliteore: "granite",
   fuelcellwreckage: "fuelcell", scrapmetalwreckage: "scrap", salvagesteel: "downed_ships", floursand: "flour", brittlebush: "brittlebush",
-  primrosefield: "primrose", saguaroseed: "agave" };
+  primrosefield: "primrose", saguaroseed: "agave", glacialice: "ice", salvagedplastic: "plastic", irradiatedparts: "chromium" };
 const MARKER_NAME = { spicefieldsmall: "Small spice field", spicefieldmedium: "Medium spice field", spicefieldlarge: "Large spice field",
   lootcontainerrare: "Rare cage", lootcontainerultrarare: "Ultra-rare cage" };
 const markerName = (type) => {
@@ -821,26 +1029,45 @@ const ageText = (f) => {
 const guildStatus = (p) => {
   const err = SYNC_ERRORS[p.lastError];
   switch (p.keyState) {
-    case "none": return "Enter your guild key";
+    case "none": return "enter your guild key";
     case "invalid": return "key rejected: enter a new one";
     case "expired": return "key expired: ask the admin to renew it";
-    case "unknown": return !p.enabled ? "paused" : err || "checking the key…";
+    case "unknown": return !p.enabled ? "sync is off" : err || "checking the key…";
     default: {
       const when = p.lastSyncAgeS == null ? "" : ` · synced ${ago(p.lastSyncAgeS)}`;
-      return !p.enabled ? `paused${when}` : p.connectedAs ? `connected as ${p.connectedAs}${when}` : `${err || "connected"}${when}`;
+      return !p.enabled ? `sync is off${when}` : p.connectedAs ? `connected as ${p.connectedAs}${when}` : `${err || "connected"}${when}`;
     }
   }
 };
-let keyEdit = false, keyNote = "";
-const keyFailed = (t) => { keyNote = t; text("gStatus", t); };
+
+// One key field for the whole page: it sits in Guild, and in the gate while the detector is locked.
+let keyEdit = false, keyNote = "", keyInGate = false;
+const placeKey = (closed) => {
+  if (closed === keyInGate) return;
+  keyInGate = closed;
+  $(closed ? "gateKeySlot" : "gKeyHome").appendChild($("gKey"));
+};
+const renderKey = (s) => {
+  const p = s.peers;
+  if (!p) return;  // an older detector has no guild sync
+  const showForm = !p.keySet || keyEdit;
+  $("gKeyForm").hidden = !showForm;
+  $("gKeySaved").hidden = showForm;
+  // behind the gate the line above the field says why; next to the field only what saving it answered
+  text("gStatus", keyNote || (keyInGate ? "" : guildStatus(p)));
+  $("gStatus").className = keyNote ? "bad" : "note";
+};
+const showKey = () => { if (lastSnap) renderKey(lastSnap); };
+const keyFailed = (t) => { keyNote = t; showKey(); };
 const saveKey = () => {
   const key = $("gkey").value.trim();  // a pasted key often brings spaces or a newline along
   if (!key) return;
   $("gkey").value = "";
+  keyNote = "";
   text("gStatus", "saving…");
   fetch("/sync/key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) })
     .then((r) => {
-      if (r.ok) { keyEdit = false; keyNote = ""; text("gStatus", "key saved, checking…"); }
+      if (r.ok) { keyEdit = false; showKey(); }  // the detector's next update says "checking", then who you are
       else keyFailed(r.status === 400 ? "not a guild key: it has 45 characters and starts with gs1_" : `not saved (HTTP ${r.status}); reload this page (Ctrl+F5)`);
     })
     .catch(() => keyFailed("not saved: the detector is not running"));
@@ -848,20 +1075,24 @@ const saveKey = () => {
 $("gSave").onclick = saveKey;
 $("gkey").onkeydown = (e) => {
   if (e.key === "Enter") { e.preventDefault(); saveKey(); }
-  else if (e.key === "Escape" && keyEdit) { e.preventDefault(); keyEdit = false; $("gkey").value = ""; if (lastSnap) renderGuild(lastSnap); }  // back to "key saved"
+  else if (e.key === "Escape" && keyEdit) { e.preventDefault(); keyEdit = false; $("gkey").value = ""; showKey(); }  // back to "key saved"
 };
-$("gkey").oninput = () => { if (keyNote) { keyNote = ""; if (lastSnap) renderGuild(lastSnap); } };
-$("gChange").onclick = () => { keyEdit = true; if (lastSnap) renderGuild(lastSnap); $("gkey").focus(); };
+$("gkey").oninput = () => { if (keyNote) { keyNote = ""; showKey(); } };
+$("gChange").onclick = () => { keyEdit = true; showKey(); $("gkey").focus(); };
 $("gRemove").onclick = () => fetch("/sync/key", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
   .then((r) => { if (!r.ok) keyFailed(`not removed (HTTP ${r.status})`); })
   .catch(() => keyFailed("not removed: the detector is not running"));
-$("gPause").onchange = () => post("sync_pause");
-$("gPos").onchange = () => post("sync_positions");
+
+$("gSync").onchange = () => post("sync_pause", "", "fb-sync");  // the detector's switch is "pause": ticked here means not paused
+$("gPos").onchange = () => post("sync_positions", "", "fb-pos");
+$("cShare").onchange = () => post("share_character", "", "fb-char");
+$("cSession").onchange = () => post("share_session", "", "fb-session");
 // guild pins: the typed label goes out once; the preset is what Ctrl+Alt+P drops (hotkeys.py)
-const dropPin = () => { const v = $("gPinText").value.trim(); if (!v) return; post("object_pin", v); $("gPinText").value = ""; };
+const dropPin = () => { const v = $("gPinText").value.trim(); if (!v) return; post("object_pin", v, "fb-pin", "sent"); $("gPinText").value = ""; };
 $("gPinDrop").onclick = dropPin;
 $("gPinText").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); dropPin(); } };
-$("gPinPreset").onchange = (e) => { const v = e.target.value.trim(); if (v) post("pin_label", v); };
+$("gPinPreset").onchange = (e) => { const v = e.target.value.trim(); if (v) post("pin_label", v, "fb-preset"); };
+$("gPinPreset").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };  // leaving the field saves it
 // only your own pins are listed (with Delete); the guild's are a count in the summary line
 const renderPins = (o) => {
   text("gPinWhere", o.where === "destination" ? "at your companion destination" : o.where === "position" ? "where you stand" : "no position yet");
@@ -870,51 +1101,63 @@ const renderPins = (o) => {
   text("gPinNote", o.note || (o.pending ? `sending ${o.pending}\u2026` : ""));
   const mine = o.mine || [];
   swap("gMine", mine.length
-    ? `<div class="table-wrap"><table class="data"><thead><tr><th>Label</th><th>Where</th><th>Left</th><th></th></tr></thead><tbody>`
-      + mine.map((m) => `<tr><td>${esc(m.label)}</td><td>${esc(pinWhere(m))}</td><td class="nw">${left(m.ttlS)}</td><td><button type="button" data-gobjdel="${esc(m.id)}">Delete</button></td></tr>`).join("")
-      + `</tbody></table></div>`
+    ? table(`<th>Your pins</th><th>Where</th><th>Left</th><th></th>`, mine.map((m) => `<tr><td>${esc(m.label)}</td><td>${esc(pinWhere(m))}</td>`
+        + `<td class="nw">${left(m.ttlS)}</td><td><button type="button" data-gobjdel="${esc(m.id)}">Delete</button></td></tr>`))
     : `<p class="note">No pins of yours. Type two words and drop one, or press Ctrl+Alt+P.</p>`);
 };
+// shared finds are read on the dashboard, in Around you and in Guild: one table, three places
+const findsHtml = (finds) => finds.length
+  ? table(`<th>Find</th><th>Age</th><th>By</th><th class="num">Dist</th>`, finds.map((f) => `<tr><td>${esc(findText(f))}</td><td class="nw">${ageText(f)}</td>`
+      + `<td class="nw">${esc(f.observer || "?")}</td><td class="num">${dist(f.distanceM)}</td></tr>`))
+  : `<p class="note">Nothing shared on this map yet.</p>`;
+let guildSum = "";
 const renderGuild = (s) => {
   const p = s.peers;
+  guildSum = "";
   if (!p) return;  // an older detector has no guild sync
-  const showForm = !p.keySet || keyEdit;
-  $("gKeyForm").hidden = !showForm;
-  $("gKeySaved").hidden = showForm;
-  text("gStatus", keyNote || guildStatus(p));
   $("gTrack").hidden = !p.needsTracking;
-  $("gPause").checked = !p.enabled;
+  $("gSync").checked = !!p.enabled;
   $("gPos").checked = !!p.positions;
   const members = p.members || [], finds = p.sightings || [];
   swap("gMembers", members.length
-    ? `<div class="table-wrap"><table class="data"><thead><tr><th></th><th>Member</th><th>Where</th><th class="num">Dist</th><th>State</th></tr></thead><tbody>`
-      + members.map((m) => `<tr${m.state === "offline" ? ` class="no"` : ""}><td>${m.self ? "" : `<input type="checkbox" data-gmember="${m.characterId}"${m.shown ? " checked" : ""} title="Draw on my minimap">`}</td>`
+    ? table(`<th></th><th>Member</th><th>Where</th><th class="num">Dist</th><th>State</th>`, members.map((m) => `<tr${m.state === "offline" ? ` class="no"` : ""}>`
+        + `<td>${m.self ? "" : `<input type="checkbox" data-gmember="${m.characterId}"${m.shown ? " checked" : ""} title="Draw on my minimap">`}</td>`
         + `<td>${esc(m.name)}${m.self ? ` <span class="note">(you)</span>` : ""}</td><td>${esc([WORLDS[m.worldId] || m.worldId, m.sector].filter(Boolean).join(" "))}</td>`
-        + `<td class="num">${m.self ? "" : near(m.distanceM)}</td><td class="nw">${presence(m.state, m.ageS)}</td></tr>`).join("") + `</tbody></table></div>`
+        + `<td class="num">${m.self ? "" : near(m.distanceM)}</td><td class="nw">${presence(m.state, m.ageS)}</td></tr>`))
     : `<p class="note">${p.keySet ? "Nobody else is online." : "Needs a guild key."}</p>`);
-  swap("gSightings", finds.length
-    ? `<div class="table-wrap"><table class="data"><thead><tr><th>Find</th><th>Age</th><th>By</th><th class="num">Dist</th></tr></thead><tbody>`
-      + finds.map((f) => `<tr><td>${esc(findText(f))}</td><td class="nw">${ageText(f)}</td><td class="nw">${esc(f.observer || "?")}</td><td class="num">${dist(f.distanceM)}</td></tr>`).join("") + `</tbody></table></div>`
-    : `<p class="note">Nothing shared on this map yet.</p>`);
+  const fh = findsHtml(finds);
+  swap("gSightings", fh); swap("aFinds", fh); swap("dFinds", fh);
   const o = p.objects;  // an older detector has no shared objects
   $("gPins").hidden = !o;
   if (o) renderPins(o);
-  const online = members.filter((m) => !m.self && playing(m)).length, pins = o && o.here > 0 ? ` · ${o.here} pins` : "";
-  text("sum-guild", (!p.keySet ? "off: no key" : p.keyState === "invalid" ? "key rejected" : p.keyState === "expired" ? "key expired" : !p.enabled ? `paused · ${online} online`
-    : `${online} online · ${finds.length} shared · ${p.lastSyncAgeS == null ? "not synced yet" : `synced ${ago(p.lastSyncAgeS)}`}`) + pins);
+  const online = members.filter((m) => !m.self && playing(m)).length, pins = o && o.here > 0 ? ` · ${plural(o.here, "pin")}` : "";
+  guildSum = (!p.keySet ? "no key" : p.keyState === "invalid" ? "key rejected" : p.keyState === "expired" ? "key expired"
+    : !p.enabled ? `sync is off · ${online} online` : `${online} online · ${finds.length} shared`) + pins;
+  text("sum-guild", guildSum);
+  text("gServer", p.server ? `server ${p.server}` : "");
+  const hidden = Array.isArray(p.hiddenMembers) ? p.hiddenMembers.length : p.hiddenMembers;
+  swap("gKv", !p.keySet ? "" : kv([["Hidden from your minimap", hidden ? plural(hidden, "member") : "nobody"],
+    ...(o ? [["Guild pins on this map", `<span class="num">${esc(o.here)}</span>`]] : [])]));
+  // the dashboard: who is playing, nearest first as the detector sends them
+  text("dGuildSync", p.lastSyncAgeS == null ? "guild" : `synced ${ago(p.lastSyncAgeS)}`);
+  const others = members.filter((m) => !m.self).length;
+  swap("dGuild", !p.keySet ? `<p class="note">Needs a guild key: enter it under <a href="#guild">Guild</a>.</p>`
+    : `<p><span class="big">${online}</span><span class="unit">of ${others} online</span></p>`
+      + (members.length ? table(`<th>Member</th><th class="num">Dist</th><th>State</th>`, members.map((m) => `<tr${m.state === "offline" ? ` class="no"` : ""}>`
+        + `<td>${esc(m.name)}</td><td class="num">${m.self ? "" : near(m.distanceM)}</td><td class="nw">${presence(m.state, m.ageS)}</td></tr>`)) : ""));
+  const mine = o ? (o.mine || []).length : 0;
+  text("dPins", mine ? `${plural(mine, "pin")} of yours live` : "");
 };
+// the lists are always on the page: ask the detector for fresh guild data once, when the page opens
+let guildAsked = false;
+const askGuild = (s) => { if (!guildAsked && s.peers && s.peers.keySet) { guildAsked = true; quiet("guild_view", "guild"); } };
 
 // -- characters -------------------------------------------------------------------------------
 // The list comes with every snapshot; one character's full profile is fetched from /character when
-// picked. While this section is open the detector fetches the guild's profiles (once a minute).
+// picked. While this view is open the detector fetches the guild's profiles (once a minute).
 const NOT_YET = `<p class="note">not reported yet</p>`;
 let charSel = null, charDetail = null, charKey = "", charQuery = "", charPinged = 0;
-const quiet = (action, value) => fetch(`/control?action=${action}&value=${encodeURIComponent(value)}`, { method: "POST" }).catch(() => {});
-const charsOpen = () => !!$("sec-chars").open;
-$("cShare").onchange = () => post("share_character");
-$("cSession").onchange = () => post("share_session");
-$("sec-chars").addEventListener("toggle", () => { if (charsOpen()) { charPinged = Date.now(); quiet("guild_view", "characters"); } });
-$("sec-guild").addEventListener("toggle", () => { if ($("sec-guild").open) quiet("guild_view", "guild"); });
+const charsOpen = () => view === "characters";
 document.addEventListener("click", (ev) => {
   const tr = ev.target.closest && ev.target.closest("tr[data-char]");
   if (!tr) return;
@@ -924,7 +1167,6 @@ document.addEventListener("click", (ev) => {
 });
 const worldName = (w) => WORLDS[w] || w || "";
 const readable = (id) => String(id).replace(/[_.]+/g, " ").trim();
-const dataTable = (head, rows) => `<div class="table-wrap"><table class="data"><thead><tr>${head}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 // the companion's skill tags: "Skills.Ability.CablePull" -> group "Ability", name "Cable Pull"
 const tagParts = (tag) => String(tag).split(/[./]/);
 const tagName = (tag) => tagParts(tag).pop().replace(/_/g, " ").replace(/([a-z])([A-Z0-9])/g, "$1 $2");
@@ -936,11 +1178,11 @@ const skillsHtml = (k) => {
   const rows = [...groups].flatMap(([g, list]) => [`<tr class="sec-row"><td colspan="2">${esc(g || "Other")}</td></tr>`,
     ...list.map(([n, lv]) => `<tr><td>${esc(n)}</td><td class="num">${esc(lv)}</td></tr>`)]);
   const names = (list) => list.length ? list.map((t) => esc(tagName(t))).join(", ") : "none";
-  return (rows.length ? dataTable(`<th>Skill</th><th class="num">Level</th>`, rows) : `<p class="note">no points spent</p>`)
+  return (rows.length ? table(`<th>Skill</th><th class="num">Level</th>`, rows) : `<p class="note">no points spent</p>`)
     + `<p class="small">Abilities: ${names(k.abilities)}<br>Techniques: ${names(k.techniques)}${k.gameMode ? `<br>Mode: ${esc(k.gameMode)}` : ""}</p>`;
 };
 const statsHtml = (groups) => !groups ? NOT_YET : !groups.length ? `<p class="note">none</p>`
-  : dataTable(`<th>Stat</th><th class="num">Value</th>`, groups.flatMap((g) => [`<tr class="sec-row"><td colspan="2">${esc(g.name)}</td></tr>`,
+  : table(`<th>Stat</th><th class="num">Value</th>`, groups.flatMap((g) => [`<tr class="sec-row"><td colspan="2">${esc(g.name)}</td></tr>`,
     ...g.entries.map(([n, val]) => `<tr><td>${esc(n)}</td><td class="num">${esc(val)}</td></tr>`)]));
 const recipesHtml = () => {
   const r = charDetail && charDetail.profile && charDetail.profile.recipes;
@@ -949,37 +1191,37 @@ const recipesHtml = () => {
   const q = charQuery.trim();
   const rows = r.map(([id, grade]) => ({ name: names[id] || readable(id), grade }))
     .map((e) => [q ? fuzzy(q, e.name) : 1, e]).filter(([sc]) => sc >= MATCH).sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name));
-  return rows.length ? dataTable(`<th>Schematic</th><th class="num">Grade</th>`, rows.map(([, e]) => `<tr><td>${esc(e.name)}</td><td class="num">${esc(e.grade ?? "")}</td></tr>`))
+  return rows.length ? table(`<th>Schematic</th><th class="num">Grade</th>`, rows.map(([, e]) => `<tr><td>${esc(e.name)}</td><td class="num">${esc(e.grade ?? "")}</td></tr>`))
     : `<p class="note">${r.length ? "No match." : "none known"}</p>`;
 };
 const landsraadHtml = (l) => !l ? NOT_YET
-  : dataTable(`<th>House</th><th class="num">Progress</th><th class="num">Rewards</th>`, l.houses.map((h) => `<tr><td>${esc(readable(h.house))}</td>`
+  : table(`<th>House</th><th class="num">Progress</th><th class="num">Rewards</th>`, l.houses.map((h) => `<tr><td>${esc(readable(h.house))}</td>`
     + `<td class="num">${esc(h.progress ?? "?")} / ${esc(h.max ?? "?")}</td><td class="num">${esc(h.earned)} of ${esc(h.rewards)}</td></tr>`))
     + (l.term ? `<p class="small note">${esc(l.term)}</p>` : "");
 const achievementsHtml = (a) => !a ? NOT_YET
   : `<p>${a.completed.length} completed of ${esc(a.seen)} seen</p>`
-    + (a.progress.length ? dataTable(`<th>In progress</th><th class="num">Done</th>`, a.progress.map(([id, p]) => `<tr><td>${esc(readable(id))}</td><td class="num">${pct(Math.min(p, 1))}</td></tr>`)) : "")
+    + (a.progress.length ? table(`<th>In progress</th><th class="num">Done</th>`, a.progress.map(([id, p]) => `<tr><td>${esc(readable(id))}</td><td class="num">${pct(Math.min(p, 1))}</td></tr>`)) : "")
     + (a.completed.length ? `<p class="small note">${a.completed.map((id) => esc(readable(id))).join(", ")}</p>` : "");
 const sessionHtml = (x, shared) => !shared ? `<p class="note">not shared</p>` : !x ? NOT_YET
   : `<dl class="kv"><dt>XP</dt><dd>${esc(x.characterXp ?? "?")}</dd><dt>Dungeon runs</dt><dd>${esc(x.dungeonRuns ?? "?")}</dd>`
     + `<dt>Dailies</dt><dd>${x.dailies.length ? x.dailies.map(esc).join(", ") : "none"}</dd></dl>`
-    + (x.specializationXp.length ? dataTable(`<th>Specialization</th><th class="num">XP</th>`, x.specializationXp.map(([n, a]) => `<tr><td>${esc(n)}</td><td class="num">${esc(a)}</td></tr>`)) : "")
-    + (x.loot.length ? dataTable(`<th>Picked up</th><th class="num">Amount</th>`, x.loot.map(([n, a]) => `<tr><td>${esc(n)}</td><td class="num">${esc(a)}</td></tr>`)) : "");
+    + (x.specializationXp.length ? table(`<th>Specialization</th><th class="num">XP</th>`, x.specializationXp.map(([n, a]) => `<tr><td>${esc(n)}</td><td class="num">${esc(a)}</td></tr>`)) : "")
+    + (x.loot.length ? table(`<th>Picked up</th><th class="num">Amount</th>`, x.loot.map(([n, a]) => `<tr><td>${esc(n)}</td><td class="num">${esc(a)}</td></tr>`)) : "");
 const detailHtml = (d, s) => {
   if (!d) return `<p class="note">Pick a character.</p>`;
   const p = d.profile;
-  if (!p) return `<h2>${esc(d.name)}</h2><p class="note">${d.self ? "You do not share your character." : "Not shared."}</p>`;
+  if (!p) return `<p><strong>${esc(d.name)}</strong> <span class="note">${d.self ? "You do not share your character." : "Not shared."}</span></p>`;
   const st = p.status || {};
   const meta = [worldName(st.worldName || st.worldId), st.activity, st.inGame === false ? "not in a game" : "",
     d.self ? "what the guild sees of you" : d.ageS != null ? `profile ${ago(d.ageS)}` : ""].filter(Boolean).join(" · ");
   const shared = d.self ? s.characters.shareSession : !!p.session;
-  return `<h2>${esc(d.name)}</h2><p class="meta">${esc(meta)}</p><div class="cblocks">`
-    + `<div><strong>Skills</strong>${skillsHtml(p.skills)}</div>`
-    + `<div><strong>Schematics</strong><input type="search" id="cRecipeQ" autocomplete="off" spellcheck="false" placeholder="Search schematics" aria-label="Search schematics"><div id="cRecipes"></div></div>`
-    + `<div><strong>Stats</strong>${statsHtml(p.stats)}</div>`
-    + `<div><strong>Landsraad</strong>${landsraadHtml(p.landsraad)}</div>`
-    + `<div><strong>Achievements</strong>${achievementsHtml(p.achievements)}</div>`
-    + `<div><strong>This session</strong>${sessionHtml(p.session, shared)}</div></div>`;
+  return `<p><strong>${esc(d.name)}</strong> <span class="note">${esc(meta)}</span></p><div class="cblocks">`
+    + `<div><span class="lbl">Skills</span>${skillsHtml(p.skills)}</div>`
+    + `<div><span class="lbl">Schematics</span><input type="search" id="cRecipeQ" autocomplete="off" spellcheck="false" placeholder="Search schematics" aria-label="Search schematics"><div id="cRecipes"></div></div>`
+    + `<div><span class="lbl">Stats</span>${statsHtml(p.stats)}</div>`
+    + `<div><span class="lbl">Landsraad</span>${landsraadHtml(p.landsraad)}</div>`
+    + `<div><span class="lbl">Achievements</span>${achievementsHtml(p.achievements)}</div>`
+    + `<div><span class="lbl">This session</span>${sessionHtml(p.session, shared)}</div></div>`;
 };
 const renderCharDetail = (s) => {
   const old = $("cRecipeQ"), caret = old && !idle(old) ? [old.selectionStart, old.selectionEnd] : null;
@@ -998,6 +1240,7 @@ const loadChar = (id, key, s) => {
     .then((d) => { if (charSel === id) { charDetail = d; renderCharDetail(s); } })
     .catch(() => {});
 };
+let charsSum = "";
 const renderChars = (s) => {
   const c = s.characters;
   if (!c) return;  // an older detector has no characters
@@ -1007,7 +1250,7 @@ const renderChars = (s) => {
   const rows = c.rows || [];
   if (!rows.some((r) => r.id === charSel)) { charSel = rows.length ? rows[0].id : null; charDetail = null; charKey = ""; }
   swap("cRows", rows.length
-    ? dataTable(`<th>Character</th><th>World</th><th>Activity</th><th>State</th><th>Profile</th>`, rows.map((r, i) =>
+    ? table(`<th>Character</th><th>World</th><th>Activity</th><th>State</th><th>Profile</th>`, rows.map((r, i) =>
       (r.player && (!i || rows[i - 1].player !== r.player) ? `<tr class="sec-row"><td colspan="5">${esc(r.player)}</td></tr>` : "")
       + `<tr data-char="${r.id}"${r.id === charSel ? ` class="sel"` : r.state === "offline" ? ` class="no"` : ""}>`
       + `<td>${esc(r.name)}${r.self ? ` <span class="note">(you)</span>` : ""}</td><td>${esc(worldName(r.world))}</td><td>${esc(r.activity || "")}</td>`
@@ -1019,75 +1262,135 @@ const renderChars = (s) => {
   renderCharDetail(s);
   if (charsOpen() && Date.now() - charPinged > 60000) { charPinged = Date.now(); quiet("guild_view", "characters"); }
   const others = rows.filter((r) => !r.self).length;
-  text("sum-chars", `${plural(others, "guildmate")} · ${c.share ? "sharing your character" : "not sharing your character"}`);
+  charsSum = plural(others, "guildmate");
+  text("sum-chars", `${charsSum} · click one for skills, stats and schematics${c.share ? "" : " · your own character is not shared"}`);
 };
 
-// -- gate: no accepted key, so the page shows only the key field --------------------------------
-let gateNote = "";
-const gateSay = (t) => { gateNote = t; text("gateWhy", t); };
-const saveGateKey = () => {
-  const key = $("gateKey").value.trim();
-  if (!key) return;
-  $("gateKey").value = "";
-  gateSay("saving…");
-  fetch("/sync/key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) })
-    .then((r) => gateSay(r.ok ? "" : r.status === 400 ? "not a guild key: it has 45 characters and starts with gs1_" : `not saved (HTTP ${r.status})`))
-    .catch(() => gateSay("not saved: the detector is not running"));
+// -- diagnostics: developer counters, the problem list, the versions --------------------------
+const renderDiag = (s) => {
+  const l = s.learned || {}, p = s.pose, areas = s.areas || [];
+  const facts = [
+    ["Activity", s.characterState || s.activity || "–"],
+    ["Position", p ? `${Math.round(p.x)}, ${Math.round(p.y)}, ${Math.round(p.z)}` : "–"],
+    ["Tracked actors", s.tracked],
+    ["Scan rows", `${s.scanRows}${s.scanStatus ? ` (HTTP ${s.scanStatus})` : ""}`],
+    ["Stale entries hidden", s.stale],
+    ["Mined by you (tracked)", s.mined && s.mined.count ? `${s.mined.count} nodes, hidden until they respawn; next back in ~${Math.max(0, s.mined.nextBackMin)} min` : "none right now"],
+    ["Detection range", s.detectionRangeM ? `${s.detectionRangeM} m` : "learning…"],
+    ["Areas ranked", `${areas.length} in ${s.scoreMs == null ? "–" : s.scoreMs + " ms"}`],
+    ["Map grid", l.gridFitted ? "fitted from this map's markers" : "built-in fallback"],
+    ["Learned pace", l.secondsPerNode == null ? "–" : `${l.secondsPerNode} s per node (${l.paceSamples} samples)`],
+    ["Open settings pages", s.viewers ?? "–"],
+  ];
+  swap("facts", facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join(""));
+  text("about", s.about ? `harvesting-dune ${s.about.version} · Python ${s.about.python} · ${s.about.platform} · page ${s.pageVersion || "?"}` : "");
+  const probs = s.problems ? s.problems.count : 0;
+  text("sum-diag", `${plural(s.tracked, "actor")} tracked · ${plural(areas.length, "area")} ranked · ${probs ? plural(probs, "problem") : "no problems"}`);
 };
-$("gateSave").onclick = saveGateKey;
-$("gateKey").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); saveGateKey(); } };
-$("gateKey").oninput = () => { gateNote = ""; };
+
+// -- the dashboard: status, vehicle and what is around you, at a glance ------------------------
+const aroundRows = (s) => {
+  const rows = [], byDist = (a, b) => (a.distanceM ?? 1e12) - (b.distanceM ?? 1e12);
+  for (const c of (s.loot || []).slice(0, 4))
+    rows.push([`${esc(c.kind)} cage`, dist(c.distanceM), `<span class="${Math.abs(c.heightM) > 2 ? "acc" : ""}">${height(c.heightM)}</span>`,
+      c.known ? plural(c.drops.length + c.moreDrops, "possible item") + (c.specialChance ? `, ${pct(c.specialChance)} unique` : "") : ""]);
+  const ship = (s.ships || []).filter((x) => !x.gone && !x.emptied).sort(byDist)[0];
+  if (ship) rows.push(["Downed ship", dist(ship.distanceM), shipState(ship), esc([ship.zone, `first seen ${ship.ageMin} min ago`].filter(Boolean).join(", "))]);
+  const blow = (s.blows || []).slice().sort(byDist)[0];
+  if (blow) rows.push(["Spice blow", dist(blow.distanceM), esc(blow.size), `${blow.ageMin} min ago`]);
+  const wreck = (s.shipwrecks || []).slice().sort(byDist)[0];
+  if (wreck && wreck.distanceM != null) rows.push(["Nearest shipwreck", dist(wreck.distanceM), esc(wreck.zone || ""), esc(wreck.name)]);
+  return rows;
+};
+const renderDash = (s) => {
+  const z = s.zones || {}, mm = s.minimap || {}, areas = s.areas || [], best = areas.find((a) => a.feasible);
+  const dd = s.world === "deepdesert_1" || !!z.here, probs = s.problems ? s.problems.count : 0;
+  text("dStatusLine", s.status ? s.status[0].toUpperCase() + s.status.slice(1) : "");
+  $("dStatusLine").className = `mid ${!s.enabled ? "note" : best ? "good" : "warn"}`;
+  text("dProblems", probs ? plural(probs, "problem") : "no problems");
+  swap("dStatus", kv([["Map", esc(s.worldName || "none")], ["Recommendations", s.enabled ? "on" : "off"],
+    ["Minimap lines", mm.lines ? `on${dd && z.linesFromRow ? `, from row ${esc(z.linesFromRow)}` : ""}` : "off"],
+    ["Richest square", s.hotspot ? esc(`${s.hotspot.cell}, ${plural(s.hotspot.nodes, "node")}, ${s.hotspot.zone}`) : "&ndash;"],
+    ...(dd && z.lastPveRow ? [["Rules", z.pvpOnly ? `PvP rows only, PvP yield x${esc(z.pvpYield)}` : `PvE rows A to ${esc(z.lastPveRow)}, PvP yield x${esc(z.pvpYield)}`]] : []),
+    ["Tracking", `<span class="num">${esc(s.tracked ?? 0)}</span> things nearby`], ["Problems", probs ? `<a href="#diagnostics">${plural(probs, "problem")}</a>` : "none"]]));
+  text("dVeh", s.planVehicle ? s.planVehicle[0].toUpperCase() + s.planVehicle.slice(1) : "–");
+  text("dVehNow", !s.vehicle ? "" : s.vehicle === "foot" ? "you are on foot" : `you are in a ${s.vehicle}`);
+  swap("dVehKv", kv([["Place 1", best && best.trip_s != null ? `<span class="num">${esc(trip(best.trip_s))}</span> there and back` : "&ndash;"],
+    ["Choice", `${s.vehicleOverride ? esc(s.vehicleOverride) : "Automatic"}, change it in <a href="#settings">Settings</a>`]]));
+  const rows = aroundRows(s);
+  swap("dAround", rows.length ? `<table class="around-list"><tbody>${rows.map(([a, b, c, d]) =>
+    `<tr><td>${a}</td><td class="num">${b}</td><td>${c}</td><td class="note">${d}</td></tr>`).join("")}</tbody></table>`
+    : `<p class="note">Nothing around you right now.</p>`);
+};
+// one line under each view in the menu: what you would find there
+const renderNav = (s) => {
+  const areas = s.areas || [], best = areas.find((a) => a.feasible), z = s.zones || {}, mm = s.minimap || {};
+  const ships = (s.ships || []).filter((x) => !x.gone && !x.emptied).length, probs = s.problems ? s.problems.count : 0;
+  text("ns-dashboard", `${targetName(s)}${best ? `, best ${dist(best.distance_m)}` : ""}`);
+  text("ns-find", areas.length ? `${plural(areas.length, "place")} ranked` : "pick what to look for");
+  text("ns-around", `${plural(ships, "ship")}, ${plural((s.blows || []).length, "blow")}, ${plural((s.loot || []).length, "cage")}`);
+  text("ns-guild", guildSum);
+  text("ns-settings", `lines ${mm.lines ? "on" : "off"}${mm.lines && z.here && z.linesFromRow ? `, from row ${z.linesFromRow}` : ""}`);
+  text("ns-characters", charsSum);
+  text("ns-diagnostics", `${probs ? plural(probs, "problem") : "no problems"}${s.about ? `, v${s.about.version}` : ""}`);
+  const w = [s.worldName, z.here ? `row ${z.here}` : ""].filter(Boolean).join(", ");
+  text("aroundHead", `${w ? w + ", " : ""}nearest first`);
+};
+
+// -- connection line, and the gate: without an accepted key the page shows only the key field ----
+const renderTop = (s) => {
+  $("conn").className = s.connected ? "good" : "warn";
+  text("conn", s.connected ? `Connected, ${s.worldName || "no map"}` : "Waiting for the companion");
+};
 const renderGate = (s) => {
   const closed = !!s.gate && !s.gate.open;  // an older detector has no gate
   $("gate").hidden = !closed;
-  $("board").hidden = closed;
-  $("sec-chars").hidden = closed;
-  if (closed) { $("problems").hidden = true; text("gateWhy", gateNote || s.gate.text || ""); }
+  for (const id of ["shell", "menu", "board", "sec-chars", "sec-diag", "keys"]) $(id).hidden = closed;
+  placeKey(closed);
+  if (closed) {
+    $("problems").hidden = true;
+    text("gateWhy", s.gate.text || "");
+    text("gateHelp", (s.gate.reason === "no-key" ? "You get the key from your guild admin. It starts with gs1_ and has 45 characters. " : "")
+      + "The rest of this page appears once the key is accepted.");
+  }
   return closed;
 };
 
-const markWideTables = () => document.querySelectorAll(".table-wrap").forEach((w) => w.classList.toggle("more", w.scrollWidth > w.clientWidth + 1));
-window.addEventListener("resize", markWideTables);
 function render(s) {
   lastSnap = s;
   // a tab opened before an update runs old code: reload to the page the detector now serves
   if (s.pageVersion && s.pageVersion !== PAGE_VERSION && PAGE_VERSION.indexOf("%") < 0) { location.reload(); return; }
-  $("connWrap").classList.toggle("on", s.connected);
-  text("conn", s.connected ? `live · ${s.worldName || "no map"}` : "waiting for companion");
-  if (renderGate(s)) return;
+  renderTop(s);
+  const closed = renderGate(s);
+  renderKey(s);
+  if (closed) return;
   order = s.groupOrder || [];
   refreshCatalog(s);
   renderProblems(s);
   renderSearch(s);
   renderTarget(s);
   renderFarm(s);
-  renderMinimap(s);
+  renderPlan(s);
+  renderMap(s);
   renderDesert(s);
+  renderLearned(s);
   renderShips(s);
-  renderLoot(s);
   renderBlows(s);
-  renderDiag(s);
+  renderLoot(s);
   renderGuild(s);
   renderChars(s);
-  markWideTables();
+  renderDiag(s);
+  renderDash(s);
+  renderNav(s);
+  askGuild(s);
 }
 
-// sections stay the way you left them
-const OPEN_KEY = "harvesting-dune.open";
-let openSecs = new Set();
-try { openSecs = new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || "[]")); } catch (_) {}
-document.querySelectorAll("details.sec").forEach((d) => {
-  d.open = openSecs.has(d.id);
-  d.addEventListener("toggle", () => {
-    if (d.open) openSecs.add(d.id); else openSecs.delete(d.id);
-    try { localStorage.setItem(OPEN_KEY, JSON.stringify([...openSecs])); } catch (_) {}
-  });
-});
+showView();
 
 function connect() {
   const es = new EventSource("/events");
   es.onmessage = (e) => render(JSON.parse(e.data));
-  es.onerror = () => { $("connWrap").classList.remove("on"); text("conn", "detector offline, retrying…"); };
+  es.onerror = () => { $("conn").className = "bad"; text("conn", "Detector offline, retrying…"); };
 }
 connect();
 </script>

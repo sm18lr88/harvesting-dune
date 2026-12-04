@@ -1,6 +1,7 @@
-# Watcher: the autorun watcher, the doctor and the admin script, run piece by piece under Windows PowerShell 5.1.
-"""Never runs a script for real (they stop running copies, change the autorun task and reach the VPS): each test
-takes single functions or blocks from the script's AST and runs them in a scratch session against stubs."""
+"""Tests for the autorun watcher, the doctor and the admin script, run piece by piece under
+Windows PowerShell 5.1. Never runs a script for real (they stop running copies, change the
+autorun task and reach the VPS): each test takes single functions or blocks from the script's
+AST and runs them in a scratch session against stubs."""
 
 import json
 import os

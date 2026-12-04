@@ -1,7 +1,7 @@
-# CLI: the harvesting-dune command (run, replay, stats) and the composition of a live run.
-"""`run` is the only place that wires the Detector to the companion, the settings server and the
-log files. `replay` and `stats` read recorded journals offline, so ranking and detection ranges can
-be checked without the game running."""
+"""The harvesting-dune command (`run`, `replay`, `stats`). `run` is the only place that wires the
+Detector to the companion, the settings server and the log files. `replay` and `stats` read
+recorded journals offline, so ranking and detection ranges can be checked without the game
+running."""
 
 from __future__ import annotations
 
@@ -39,7 +39,8 @@ async def _run(args: argparse.Namespace) -> None:
     server = await serve(det, port=args.http_port)
     log.info("debug viewer: http://127.0.0.1:%s/", args.http_port)
     try:
-        await Runner(det, hub, exit_when_gone_s=args.exit_when_companion_gone).run()
+        await Runner(det, hub, exit_when_gone_s=args.exit_when_companion_gone,
+                     settings_url=f"http://127.0.0.1:{args.http_port}/").run()
     finally:
         # not `async with server`: its exit waits for every client, and an open settings page
         # holds its event stream forever, so the detector would hang instead of exiting
